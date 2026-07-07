@@ -1,0 +1,64 @@
+# =========================
+# macOS
+# =========================
+.DS_Store
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# =========================
+# VS Code / Cursor
+# =========================
+.vscode/
+.cursor/
+
+# =========================
+# Environment
+# =========================
+.env
+.env.*
+
+# =========================
+# Build / Output
+# =========================
+output/
+dist/
+build/
+
+# =========================
+# Logs
+# =========================
+*.log
+
+# =========================
+# Temporary files
+# =========================
+*.tmp
+*.bak# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+
+# Cursor
+.cursor/
+
+# VS Code
+.vscode/
+
+# Environment
+.env
+
+# Output
+output/
+
+# Logs
+*.log
