@@ -1,0 +1,12 @@
+{
+    "template_name":"1688_main01",
+    "platform":"1688",
+    "type":"main_image",
+    "size":"800x800",
+    "style":"technology",
+    "background":"white",
+    "product_position":"center",
+    "title_position":"left_top",
+    "selling_points":4,
+    "language":"zh-CN"
+  }

@@ -1,0 +1,46 @@
+# 平台内容规范
+
+1688:
+  main_image:
+    width: 800
+    height: 800
+  detail_page:
+    width: 790
+    max_file_size_kb: 500
+  title:
+    max_length: 60
+  video:
+    duration_seconds: 10
+    min_resolution: 720
+    max_size_mb: 100
+  detail_modules:
+    - banner
+    - showcase
+    - dimensions
+    - specs
+    - weight
+    - materials
+    - steps
+    - scene          # optional: before/after
+    - packaging
+    - notices
+
+amazon:
+  main_image:
+    width: 2000
+    height: 2000
+  title:
+    max_length: 200
+  bullets:
+    count: 5
+    max_length: 500
+
+alibaba:
+  main_image:
+    width: 800
+    height: 800
+  languages:
+    - en
+    - es
+    - fr
+    - de

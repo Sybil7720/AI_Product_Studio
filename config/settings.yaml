@@ -1,0 +1,22 @@
+# 全局设置
+
+app:
+  name: AI Product Studio
+  version: 0.1.0
+
+output:
+  dir: ../output
+  format: zip  # zip | folder
+
+generation:
+  timeout_seconds: 300
+  max_retries: 3
+
+video:
+  duration_seconds: 10
+  min_resolution: 720
+
+image:
+  main_size: 800
+  detail_width: 790
+  max_file_size_kb: 500

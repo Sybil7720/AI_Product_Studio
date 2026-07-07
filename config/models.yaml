@@ -1,0 +1,24 @@
+# AI 模型配置
+
+llm:
+  provider: openai  # openai | anthropic | google
+  model: gpt-4o
+  temperature: 0.7
+
+vision:
+  provider: openai
+  model: gpt-4o
+
+image_generation:
+  provider: openai  # openai | stability | midjourney
+  model: dall-e-3
+  size: 1024x1024
+
+video_generation:
+  provider: runway  # runway | pika | kling
+  model: gen-3
+  duration_seconds: 10
+
+research:
+  search_provider: google  # google | serpapi
+  max_competitors: 5
