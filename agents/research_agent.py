@@ -1,100 +1,85 @@
-from utils import (
+from .utils import (
     load_spec,
     parse_front_matter,
     save_research
 )
 
-
-def generate_report(product):
-
-    report = f"""
-# {product['product_name']} 产品研究报告
-
-
-## 1. 产品定位
-
-宝马车型内饰升级装饰产品，
-面向汽车改装用户。
-
-
-## 2. 产品核心卖点
-
-- {product['material']}材质
-- 碳纤维纹理
-- 易安装
-- 防刮耐磨
-
-
-## 3. 产品参数
-
-- 材质：{product['material']}
-- 重量：{product['weight']}
-- 颜色：{product['color']}
-- 安装方式：{product['installation']}
-
-
-## 4. 目标市场
-
-平台：
-
-{product['platform']}
-
-
-## 5. 图片制作建议
-
-主图：
-突出产品安装效果。
-
-
-场景图：
-展示宝马车内环境。
-
-
-细节图：
-突出碳纤维纹理。
-
-
-## 6. 视频制作建议
-
-10秒短视频：
-
-0-3秒：
-展示原车状态
-
-3-7秒：
-安装过程
-
-7-10秒：
-展示升级效果
-
-
-## 7. SEO关键词
-
-BMW
-Gear Shift
-Carbon Fiber
-Interior
-ABS
-
-"""
-
-    return report
-
+from .template_engine import (
+    load_template,
+    render_template
+)
 
 def main():
 
     print("=" * 60)
-    print("Research Agent V0.3")
+    print("Research Agent V0.4")
     print("=" * 60)
+
 
     product_name = "bmw_gear_shift_cover"
 
+
+    # 读取产品资料
     content = load_spec(product_name)
 
     product, markdown = parse_front_matter(content)
 
 
-    report = generate_report(product)
+    # 加载模板
+    template = load_template(
+        "research_template.md"
+    )
+
+
+    # 增加分析字段
+
+    product["product_position"] = (
+        "宝马车型内饰升级改装产品，"
+        "面向追求个性化和驾驶体验提升的车主"
+    )
+
+
+    product["selling_points"] = (
+        "- ABS材质\n"
+        "- 碳纤维纹理\n"
+        "- 易安装\n"
+        "- 防刮耐磨"
+    )
+
+
+    product["main_image"] = (
+        "展示安装后的宝马内饰效果"
+    )
+
+
+    product["scene_image"] = (
+        "真实车辆内饰使用场景"
+    )
+
+
+    product["detail_image"] = (
+        "突出碳纤维纹理和产品细节"
+    )
+
+
+    product["video_plan"] = (
+        "0-3秒：展示原车\n"
+        "3-7秒：安装过程\n"
+        "7-10秒：升级效果"
+    )
+
+
+    product["keywords"] = (
+        "BMW, Gear Shift, Carbon Fiber, Interior"
+    )
+
+
+    # 生成报告
+
+    report = render_template(
+        template,
+        product
+    )
 
 
     path = save_research(
@@ -103,7 +88,7 @@ def main():
     )
 
 
-    print("✅ Research generated:")
+    print("✅ Template rendered:")
     print(path)
 
 
