@@ -43,3 +43,22 @@ def parse_front_matter(content: str):
     data = yaml.safe_load(yaml_text)
 
     return data, markdown
+
+def save_research(product_name, content):
+    """
+    保存 research.md
+    """
+
+    project_root = get_project_root()
+
+    output_path = (
+        project_root
+        / "products"
+        / product_name
+        / "research.md"
+    )
+
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write(content)
+
+    return output_path
