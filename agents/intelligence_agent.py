@@ -1,5 +1,8 @@
 from pathlib import Path
-from .utils import load_spec
+from .utils import (
+    load_spec,
+    save_output
+)
 
 
 def analyze_product(product):
@@ -51,7 +54,7 @@ def analyze_product(product):
 def main():
 
     print("=" * 60)
-    print("Product Intelligence Agent V0.1")
+    print("Product Intelligence Agent V0.2")
     print("=" * 60)
 
 
@@ -63,14 +66,39 @@ def main():
     result = analyze_product(product)
 
 
-    for key,value in result.items():
+    # 输出1688内容
 
-        print("\n##", key)
+    save_output(
+        "output/1688/selling_points.md",
+        "\n".join(result["selling_points"])
+    )
 
-        print(value)
+
+    save_output(
+        "output/1688/title.md",
+        result["1688_title"]
+    )
+
+
+    # 输出Amazon
+
+    save_output(
+        "output/amazon/listing.md",
+        result["amazon_title"]
+    )
+
+
+    # 输出视频脚本
+
+    save_output(
+        "output/video/script.md",
+        "\n".join(result["video_script"])
+    )
+
+
+    print("\n✅ Product content generated")
 
 
 
 if __name__ == "__main__":
     main()
-    

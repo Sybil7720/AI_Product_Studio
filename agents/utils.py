@@ -62,3 +62,23 @@ def save_research(product_name, content):
         f.write(content)
 
     return output_path
+
+def save_output(path, content):
+
+    from pathlib import Path
+
+    file_path = Path(path)
+
+    file_path.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    with open(
+        file_path,
+        "w",
+        encoding="utf-8"
+    ) as f:
+        f.write(content)
+
+    return str(file_path)
