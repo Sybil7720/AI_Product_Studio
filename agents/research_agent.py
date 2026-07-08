@@ -1,37 +1,21 @@
-from pathlib import Path
-
-
-def load_spec():
-    """
-    读取产品 spec.md
-    """
-
-    project_root = Path(__file__).resolve().parent.parent
-
-    spec_path = (
-        project_root
-        / "products"
-        / "bmw_gear_shift_cover"
-        / "spec.md"
-    )
-
-    if not spec_path.exists():
-        print("❌ 找不到 spec.md")
-        return None
-
-    with open(spec_path, "r", encoding="utf-8") as f:
-        return f.read()
+from utils import load_spec, parse_front_matter
 
 
 def main():
+
     print("=" * 60)
-    print("Research Agent V0.1")
+    print("Research Agent V0.2")
     print("=" * 60)
 
-    spec = load_spec()
+    content = load_spec("bmw_gear_shift_cover")
 
-    if spec:
-        print(spec)
+    product, markdown = parse_front_matter(content)
+
+    print(product)
+
+    print()
+
+    print(markdown)
 
 
 if __name__ == "__main__":
