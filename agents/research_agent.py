@@ -20,7 +20,7 @@ def main():
 
 
     # 读取产品资料
-    content = load_spec(product_name)
+    content = load_spec()
 
     product, markdown = parse_front_matter(content)
 

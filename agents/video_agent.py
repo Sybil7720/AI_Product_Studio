@@ -82,10 +82,8 @@ def main():
     print("=" * 60)
 
 
-    product = load_spec(
-        "bmw_gear_shift_cover"
-    )
-
+    product = load_spec()
+    
 
     video = generate_video(product)
 

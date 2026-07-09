@@ -63,9 +63,7 @@ def main():
     print("=" * 60)
 
 
-    product = load_spec(
-        "bmw_gear_shift_cover"
-    )
+    product =load_spec()
 
 
     prompts = generate_image_prompts(

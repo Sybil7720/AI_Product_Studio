@@ -6,24 +6,25 @@ def get_project_root():
     return Path(__file__).resolve().parent.parent
 
 
-def load_spec(product_name: str):
-    """
-    读取 spec.md
-    """
+def load_spec(product_name=None):
 
-    project_root = get_project_root()
+    from .product_context import get_product
 
-    spec_path = (
-        project_root
-        / "products"
-        / product_name
-        / "spec.md"
+    if product_name is None:
+        product_name = get_product()
+
+    product_path = Path(
+        f"products/{product_name}/spec.md"
     )
 
-    with open(spec_path, "r", encoding="utf-8") as f:
-        content = f.read()
+    if not product_path.exists():
+        raise FileNotFoundError(
+            f"Product spec not found: {product_path}"
+        )
 
-    return content
+    return product_path.read_text(
+        encoding="utf-8"
+    )
 
 
 def parse_front_matter(content: str):
@@ -82,3 +83,5 @@ def save_output(path, content):
         f.write(content)
 
     return str(file_path)
+
+from .product_context import get_product

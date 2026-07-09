@@ -1,3 +1,5 @@
+import sys
+from .product_context import set_product
 import subprocess
 import sys
 
@@ -20,7 +22,17 @@ def run_agent(name):
 
 
 def main():
+    product = "bmw_gear_shift_cover"
 
+    if len(sys.argv) > 1:
+        product = sys.argv[1]
+
+
+    set_product(product)
+
+    print(
+        f"\nCurrent product: {product}"
+    )
     print("""
 ========================================
 AI Product Pipeline V1.0
