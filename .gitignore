@@ -61,4 +61,4 @@ __pycache__/
 output/
 
 # Logs
-*.log
+*.log.history/
