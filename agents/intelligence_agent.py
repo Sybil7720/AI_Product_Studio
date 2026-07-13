@@ -1,49 +1,99 @@
-from pathlib import Path
+import json
+
 from .utils import (
     load_spec,
-    save_output
+    save_output,
+    load_product_file
 )
 
 
 def analyze_product(product):
 
+    brain_content = load_product_file(
+        "brain/product_memory.json"
+    )
+
+
+    if brain_content:
+
+        brain = json.loads(
+            brain_content
+        )
+
+    else:
+
+        brain = {}
+
+
     result = {}
 
+
+    core = brain.get(
+        "core_strategy",
+        {}
+    )
+
+
     result["customer_problem"] = (
-        "车主希望提升原车内饰质感，"
-        "同时保护原车部件"
+        core.get(
+            "positioning",
+            "Product positioning"
+        )
     )
 
 
     result["buyer_angle"] = (
-        "低成本实现高级内饰升级"
+        "Based on product brain "
+        "customer motivation analysis"
     )
 
 
     result["selling_points"] = [
-        "碳纤维纹理提升运动感",
-        "ABS材质轻量耐用",
-        "背胶安装无需工具",
-        "适配宝马车型"
+        item
+        for item in core.get(
+            "selling_angles",
+            []
+        )
     ]
 
 
+    if not result["selling_points"]:
+
+        result["selling_points"] = [
+            "Premium product design",
+            "Easy installation",
+            "Better user experience"
+        ]
+
+
+    product_name = (
+        brain.get(
+            "product",
+            "product"
+        )
+    )
+
+
     result["1688_title"] = (
-        "宝马3系排挡贴盖碳纤维纹理"
-        "汽车内饰改装装饰配件"
+        f"{product_name} "
+        "高品质升级配件"
     )
 
 
     result["amazon_title"] = (
-        "Carbon Fiber Gear Shift Cover "
-        "Trim For BMW Interior"
+        f"Premium {product_name} "
+        "Accessory"
     )
 
 
     result["video_script"] = [
-        "0-3秒 展示原车排挡区域",
-        "3-7秒 快速安装产品",
-        "7-10秒 展示升级后的效果"
+
+        "0-3秒 展示用户痛点",
+
+        "3-7秒 展示产品解决方案",
+
+        "7-10秒 展示最终效果"
+
     ]
 
 
@@ -54,21 +104,23 @@ def analyze_product(product):
 def main():
 
     print("=" * 60)
-    print("Product Intelligence Agent V0.2")
+    print("Product Intelligence Agent V0.3")
     print("=" * 60)
 
 
     product = load_spec()
 
 
-    result = analyze_product(product)
+    result = analyze_product(
+        product
+    )
 
-
-    # 输出1688内容
 
     save_output(
         "output/1688/selling_points.md",
-        "\n".join(result["selling_points"])
+        "\n".join(
+            result["selling_points"]
+        )
     )
 
 
@@ -78,23 +130,23 @@ def main():
     )
 
 
-    # 输出Amazon
-
     save_output(
         "output/amazon/listing.md",
         result["amazon_title"]
     )
 
 
-    # 输出视频脚本
-
     save_output(
         "output/video/script.md",
-        "\n".join(result["video_script"])
+        "\n".join(
+            result["video_script"]
+        )
     )
 
 
-    print("\n✅ Product content generated")
+    print(
+        "\n✅ Product intelligence generated"
+    )
 
 
 

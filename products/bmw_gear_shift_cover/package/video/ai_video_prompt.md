@@ -1,23 +1,57 @@
 
-Create a 10-second automotive product video.
+Create a 12-second premium automotive short video.
+
 
 Product:
+
 BMW Carbon Fiber Gear Shift Cover.
 
+
 Style:
-Premium automotive commercial.
+
+Luxury automotive commercial.
+
+TikTok product marketing style.
+
 
 Scene:
-BMW interior.
-Professional lighting.
-Close-up installation.
+
+Real BMW interior.
+
+Cinematic lighting.
+
+Close-up macro shots.
+
 Smooth camera movement.
 
-Sequence:
-Before installation,
-installation process,
-final upgraded interior.
 
-Realistic,
-high-end,
-4K product video.
+Sequence:
+
+
+1.
+Before installation.
+Show ordinary factory interior.
+
+
+2.
+Hands installing carbon fiber cover.
+
+
+3.
+Final upgraded interior.
+
+
+Mood:
+
+Sporty,
+premium,
+modern,
+realistic.
+
+
+Camera:
+
+Macro lens.
+Slow motion.
+4K realistic product video.
+

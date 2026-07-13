@@ -1,4 +1,3 @@
-碳纤维纹理提升运动感
-ABS材质轻量耐用
-背胶安装无需工具
-适配宝马车型
+easy installation
+premium interior upgrade
+carbon fiber sport style

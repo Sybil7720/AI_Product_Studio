@@ -1,1 +1,1 @@
-Carbon Fiber Gear Shift Cover Trim For BMW Interior
+Premium bmw_gear_shift_cover Accessory

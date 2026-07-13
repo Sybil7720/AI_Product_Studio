@@ -1,7 +1,17 @@
 
-International version:
+# International Product Image
 
-Amazon style product image.
+
+Amazon global marketplace style.
+
+
 Premium automotive accessory.
-Clean background.
-Professional studio photography.
+
+
+Requirements:
+
+- Professional studio photography
+- Luxury car modification style
+- Clean composition
+- High conversion ecommerce image
+

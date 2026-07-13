@@ -2,7 +2,7 @@ import sys
 from .product_context import set_product
 import subprocess
 import sys
-
+from .pipeline_config import PIPELINE
 
 def run_agent(name):
 
@@ -43,28 +43,10 @@ AI Product Pipeline V1.0
 """)
 
 
-    agents = [
-
-    "product_init_agent",
-
-    "research_agent",
-
-    "competitor_agent",
-
-    "product_score_agent",
-
-    "intelligence_agent",
-
-    "image_agent",
-
-    "video_agent",
-
-    "package_agent"
-
-]
+   
 
 
-    for agent in agents:
+    for agent in PIPELINE:
         run_agent(agent)
 
 

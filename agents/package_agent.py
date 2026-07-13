@@ -92,14 +92,16 @@ AI Product Studio
             "1688/selling_points.md"
         ],
 
-        "images": [
+       "images": [
+            "images/visual_strategy.md",
             "images/main_image_prompt.md",
             "images/detail_image_prompt.md",
-            "images/scene_image_prompt.md",
-            "images/international_prompt.md"
+              "images/scene_image_prompt.md",
+              "images/international_prompt.md"
         ],
 
         "video": [
+            "video/video_strategy.md",
             "video/script.md",
             "video/storyboard.md",
             "video/ai_video_prompt.md"
