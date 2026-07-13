@@ -48,6 +48,8 @@ AI Product Pipeline V1.0
     "product_init_agent",
 
     "research_agent",
+    
+    "competitor_agent",
 
     "product_score_agent",
 
