@@ -1,11 +1,18 @@
-product_name:
-Toyota Armrest Box
-
-material:
-ABS
-
-feature:
-Storage upgrade
-
+---
+product_name: Toyota Armrest Box
+brand: TestBrand
+material: ABS
 platform:
-Amazon
+  - Amazon
+  - 1688
+---
+
+# Product
+
+Toyota car center console armrest storage box
+
+# Features
+
+- Extra storage space
+- Easy installation
+- ABS material∂∂

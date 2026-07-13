@@ -9,18 +9,23 @@ from .template_engine import (
     render_template
 )
 
+from .product_context import get_product
+
+
 def main():
 
     print("=" * 60)
-    print("Research Agent V0.4")
+    print("Research Agent V0.5")
     print("=" * 60)
 
 
-    product_name = "bmw_gear_shift_cover"
+    # 当前产品
+    product_name = get_product()
 
 
     # 读取产品资料
     content = load_spec()
+
 
     product, markdown = parse_front_matter(content)
 
@@ -31,46 +36,50 @@ def main():
     )
 
 
-    # 增加分析字段
+    # 通用分析字段
 
     product["product_position"] = (
-        "宝马车型内饰升级改装产品，"
-        "面向追求个性化和驾驶体验提升的车主"
+        f"{product.get('product_name', product_name)} "
+        "是一款面向海外市场的汽车改装产品，"
+        "提升车辆使用体验和视觉效果"
     )
 
 
     product["selling_points"] = (
-        "- ABS材质\n"
-        "- 碳纤维纹理\n"
-        "- 易安装\n"
-        "- 防刮耐磨"
+        "- 高品质材料\n"
+        "- 简单安装\n"
+        "- 提升外观效果\n"
+        "- 实用性升级"
     )
 
 
     product["main_image"] = (
-        "展示安装后的宝马内饰效果"
+        "展示产品安装后的真实使用效果"
     )
 
 
     product["scene_image"] = (
-        "真实车辆内饰使用场景"
+        "真实车辆使用场景展示"
     )
 
 
     product["detail_image"] = (
-        "突出碳纤维纹理和产品细节"
+        "突出产品材质和工艺细节"
     )
 
 
     product["video_plan"] = (
-        "0-3秒：展示原车\n"
-        "3-7秒：安装过程\n"
-        "7-10秒：升级效果"
+        "0-3秒：展示原始状态\n"
+        "3-7秒：展示安装过程\n"
+        "7-10秒：展示升级效果"
     )
 
 
     product["keywords"] = (
-        "BMW, Gear Shift, Carbon Fiber, Interior"
+        product.get(
+            "product_name",
+            product_name
+        )
     )
 
 
@@ -90,6 +99,7 @@ def main():
 
     print("✅ Template rendered:")
     print(path)
+
 
 
 if __name__ == "__main__":
