@@ -43,6 +43,7 @@ Automotive Interior Modification
 
 ### Competitor 1
 
+
 Strength:
 
 - Strong brand recognition
@@ -58,6 +59,7 @@ Weakness:
 
 
 ### Competitor 2
+
 
 Strength:
 
@@ -103,7 +105,6 @@ Suitable formats:
 - Comparison video
 
 
-
 """
 
 
@@ -121,6 +122,7 @@ Suitable formats:
     print(
         "✅ Competitor report generated"
     )
+
 
     print(
         output_path

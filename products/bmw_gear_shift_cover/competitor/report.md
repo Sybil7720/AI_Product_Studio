@@ -22,6 +22,7 @@ Automotive Interior Modification
 
 ### Competitor 1
 
+
 Strength:
 
 - Strong brand recognition
@@ -37,6 +38,7 @@ Weakness:
 
 
 ### Competitor 2
+
 
 Strength:
 
@@ -80,6 +82,5 @@ Suitable formats:
 - Installation tutorial
 
 - Comparison video
-
 
 
