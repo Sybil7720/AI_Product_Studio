@@ -22,11 +22,13 @@ def run_agent(name):
 
 
 def main():
+
     DEFAULT_PRODUCT = "bmw_gear_shift_cover"
+
+    product = DEFAULT_PRODUCT
 
     if len(sys.argv) > 1:
         product = sys.argv[1]
-        from .product_context import set_product
 
 
     set_product(product)
@@ -42,12 +44,22 @@ AI Product Pipeline V1.0
 
 
     agents = [
-        "research_agent",
-        "intelligence_agent",
-        "image_agent",
-        "video_agent",
-        "package_agent"
-    ]
+
+    "product_init_agent",
+
+    "research_agent",
+
+    "product_score_agent",
+
+    "intelligence_agent",
+
+    "image_agent",
+
+    "video_agent",
+
+    "package_agent"
+
+]
 
 
     for agent in agents:
