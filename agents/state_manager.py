@@ -69,6 +69,38 @@ def init_state(product, agents):
 
     save_state(state)
 
+def update_agent_status(agent, status):
+
+    if not STATE_PATH.exists():
+        return
+
+
+    with open(
+        STATE_PATH,
+        "r",
+        encoding="utf-8"
+    ) as f:
+
+        state = json.load(f)
+
+
+    if agent in state["agents"]:
+
+        state["agents"][agent]["status"] = status
+
+
+    with open(
+        STATE_PATH,
+        "w",
+        encoding="utf-8"
+    ) as f:
+
+        json.dump(
+            state,
+            f,
+            indent=4,
+            ensure_ascii=False
+        )
 
 def update_agent(
     agent,

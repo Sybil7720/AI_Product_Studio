@@ -1,30 +1,21 @@
+import datetime
 from pathlib import Path
-from datetime import datetime
 
 
-LOG_PATH = (
-    Path("logs")
-    / "pipeline.log"
+LOG_PATH = Path(
+    "logs/pipeline.log"
 )
-
 
 
 def write_log(message):
 
     LOG_PATH.parent.mkdir(
-        parents=True,
         exist_ok=True
     )
 
 
-    timestamp = (
-        datetime.now()
-        .strftime("%Y-%m-%d %H:%M:%S")
-    )
-
-
-    line = (
-        f"[{timestamp}] {message}\n"
+    timestamp = datetime.datetime.now().strftime(
+        "%Y-%m-%d %H:%M:%S"
     )
 
 
@@ -34,31 +25,13 @@ def write_log(message):
         encoding="utf-8"
     ) as f:
 
-        f.write(line)
-
-
-import time
-START_TIMES = {}
-def start_timer(agent):
-
-    START_TIMES[agent] = time.time()
-
-
-
-def end_timer(agent):
-
-    if agent in START_TIMES:
-
-        return round(
-            time.time() - START_TIMES[agent],
-            2
+        f.write(
+            f"[{timestamp}] {message}\n"
         )
 
-    return 0
 
-def agent_start(agent):
 
-    start_timer(agent)
+def log_start(agent):
 
     write_log(
         f"START {agent}"
@@ -66,19 +39,18 @@ def agent_start(agent):
 
 
 
-def agent_success(agent):
+def log_success(agent, duration):
 
-   duration = end_timer(agent)
-   write_log(
+    write_log(
         f"SUCCESS {agent} | {duration}s"
     )
 
 
 
-def agent_failed(agent, error):
+def log_error(agent, error):
 
     write_log(
-        f"FAILED {agent}: {error}"
+        f"ERROR {agent} | {error}"
     )
 
 

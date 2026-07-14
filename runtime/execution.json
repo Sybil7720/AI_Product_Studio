@@ -1,10 +1,10 @@
 {
     "product": "bmw_gear_shift_cover",
     "status": "completed",
-    "current_agent": "export_agent",
-    "completed": 19,
+    "current_agent": null,
+    "completed": 0,
     "total": 19,
-    "start_time": "2026-07-14 16:32:10",
+    "start_time": "2026-07-14 16:50:58",
     "agents": {
         "product_init_agent": {
             "status": "success",
@@ -83,5 +83,5 @@
             "time": null
         }
     },
-    "end_time": "2026-07-14 16:32:14"
+    "end_time": "2026-07-14 16:51:00"
 }

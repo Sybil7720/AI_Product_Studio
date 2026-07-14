@@ -1,85 +1,126 @@
 import sys
-from .product_context import set_product
 import subprocess
-import sys
-from .pipeline_config import PIPELINE
-from .registry_loader import load_agents
+import time
 
-from .runtime_logger import (
-    agent_start,
-    agent_success,
-    agent_failed
-)
+
+from .product_context import set_product
+from .registry_loader import load_agents
 
 from .state_manager import (
     init_state,
-    update_agent,
+    update_agent_status,
     finish_state
 )
 
-def run_agent(name):
+from .runtime_logger import (
+    log_start,
+    log_success,
+    log_error
+)
 
-    print("\n" + "=" * 60)
-    print(f"Running {name}")
+from .metrics_manager import (
+    update_agent_time
+)
+
+
+
+def run_agent(agent):
+
+    print("\n")
+    print("=" * 60)
+    print(f"Running {agent}")
     print("=" * 60)
 
 
-    agent_start(name)
-    update_agent(
-        name,
+    start = time.time()
+
+
+    log_start(agent)
+
+
+    update_agent_status(
+        agent,
         "running"
     )
 
+
     try:
 
-        result = subprocess.run(
+        subprocess.run(
             [
                 sys.executable,
                 "-m",
-                f"agents.{name}"
+                f"agents.{agent}"
             ],
             check=True
         )
 
 
-        agent_success(name)
+        duration = round(
+            time.time() - start,
+            2
+        )
 
-        update_agent(
-            name,
+
+        update_agent_time(
+            agent,
+            duration
+        )
+
+
+        update_agent_status(
+            agent,
             "success"
+        )
+
+
+        log_success(
+            agent,
+            duration
         )
 
 
     except Exception as e:
 
 
-        agent_failed(
-            name,
-            str(e)
+        duration = round(
+            time.time() - start,
+            2
         )
-        update_agent(
-            name,
+
+
+        update_agent_status(
+            agent,
             "failed"
         )
 
-        print(
-            f"❌ Agent failed: {name}"
+
+        log_error(
+            agent,
+            str(e)
         )
+
+
+        raise e
+
+
 
 
 
 def main():
 
-    DEFAULT_PRODUCT = "bmw_gear_shift_cover"
+
+    if len(sys.argv) < 2:
+
+        print(
+            "Usage: python -m agents.pipeline product_name"
+        )
+
+        return
 
 
-    if len(sys.argv) > 1:
 
-        product = sys.argv[1]
-
-    else:
-
-        product = DEFAULT_PRODUCT
+    product = sys.argv[1]
 
 
     set_product(product)
@@ -90,6 +131,7 @@ def main():
     )
 
 
+
     print("""
 ========================================
 AI Product Pipeline V1.0
@@ -97,12 +139,16 @@ AI Product Pipeline V1.0
 """)
 
 
+
     agents = load_agents()
 
+
+
     init_state(
-    product,
-    agents
-)
+        product,
+        agents
+    )
+
 
 
     for agent in agents:
@@ -110,7 +156,9 @@ AI Product Pipeline V1.0
         run_agent(agent)
 
 
+
     finish_state()
+
 
 
     print("""
@@ -118,6 +166,11 @@ AI Product Pipeline V1.0
 ✅ Product package generated
 ========================================
 """)
-    
+
+
+
+
+
 if __name__ == "__main__":
+
     main()
