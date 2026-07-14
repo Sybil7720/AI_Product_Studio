@@ -12,6 +12,12 @@ PIPELINE = [
 
     "market_research_agent",
 
+    "review_mining_agent",
+
+    "pricing_agent",
+
+    "ads_creative_agent",
+
     "memory_agent",
 
     "intelligence_agent",

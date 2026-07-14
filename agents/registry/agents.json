@@ -1,0 +1,253 @@
+{
+  "product_init_agent": {
+  "version": "0.1",
+  "order": 10,
+  "purpose": "Initialize product workspace",
+  "input": [
+    "product_name"
+  ],
+  "output": [
+    "spec.md"
+  ],
+  "status": "stable"
+  },
+
+
+  "research_agent": {
+    "version": "0.5",
+    "purpose": "Research product market information",
+    "input": [
+      "spec.md"
+    ],
+    "output": [
+      "research.md"
+    ],
+    "status": "stable"
+  },
+
+
+  "competitor_agent": {
+    "version": "0.1",
+    "purpose": "Analyze competitor products",
+    "input": [
+      "research.md"
+    ],
+    "output": [
+      "competitor/report.md"
+    ],
+    "status": "stable"
+  },
+
+
+  "image_analysis_agent": {
+    "version": "0.1",
+    "purpose": "Analyze competitor images",
+    "input": [
+      "product images"
+    ],
+    "output": [
+      "competitor/image_analysis.md"
+    ],
+    "status": "stable"
+  },
+
+
+  "product_score_agent": {
+    "version": "0.1",
+    "purpose": "Evaluate product opportunity",
+    "input": [
+      "research.md",
+      "competitor/report.md"
+    ],
+    "output": [
+      "score.md"
+    ],
+    "status": "stable"
+  },
+
+
+  "market_research_agent": {
+    "version": "0.1",
+    "purpose": "Analyze market opportunity",
+    "input": [
+      "research data"
+    ],
+    "output": [
+      "market_research.md"
+    ],
+    "status": "stable"
+  },
+
+
+  "review_mining_agent": {
+    "version": "0.1",
+    "purpose": "Mine customer pain points",
+    "input": [
+      "customer reviews"
+    ],
+    "output": [
+      "review_analysis.md"
+    ],
+    "status": "stable"
+  },
+
+
+  "pricing_agent": {
+    "version": "0.1",
+    "purpose": "Generate pricing strategy",
+    "input": [
+      "market data",
+      "cost analysis"
+    ],
+    "output": [
+      "pricing_strategy.md"
+    ],
+    "status": "stable"
+  },
+
+
+  "ads_creative_agent": {
+    "version": "0.1",
+    "purpose": "Generate advertising creative strategy",
+    "input": [
+      "customer_profile.md",
+      "differentiation.md"
+    ],
+    "output": [
+      "ads/hooks.md",
+      "ads/tiktok_ads.md",
+      "ads/amazon_ads.md"
+    ],
+    "status": "stable"
+  },
+
+
+  "memory_agent": {
+    "version": "0.1",
+    "purpose": "Create product knowledge brain",
+    "input": [
+      "all product analysis"
+    ],
+    "output": [
+      "brain/product_memory.json"
+    ],
+    "status": "stable"
+  },
+
+
+  "intelligence_agent": {
+    "version": "0.3",
+    "purpose": "Generate product strategy",
+    "input": [
+      "product brain"
+    ],
+    "output": [
+      "strategy documents"
+    ],
+    "status": "stable"
+  },
+
+
+  "amazon_agent": {
+    "version": "0.1",
+    "purpose": "Generate Amazon listing",
+    "input": [
+      "product strategy"
+    ],
+    "output": [
+      "amazon content"
+    ],
+    "status": "stable"
+  },
+
+
+  "tiktok_agent": {
+    "version": "0.1",
+    "purpose": "Generate TikTok content",
+    "input": [
+      "product strategy"
+    ],
+    "output": [
+      "TikTok content"
+    ],
+    "status": "stable"
+  },
+
+
+  "xiaohongshu_agent": {
+    "version": "0.1",
+    "purpose": "Generate Xiaohongshu content",
+    "input": [
+      "product strategy"
+    ],
+    "output": [
+      "XHS content"
+    ],
+    "status": "stable"
+  },
+
+
+  "listing_optimizer_agent": {
+    "version": "0.1",
+    "purpose": "Optimize conversion content",
+    "input": [
+      "listing"
+    ],
+    "output": [
+      "optimization report"
+    ],
+    "status": "stable"
+  },
+
+
+  "image_agent": {
+    "version": "0.2",
+    "purpose": "Generate ecommerce image prompts",
+    "input": [
+      "visual strategy"
+    ],
+    "output": [
+      "image prompts"
+    ],
+    "status": "stable"
+  },
+
+
+  "video_agent": {
+    "version": "0.2",
+    "purpose": "Generate video assets",
+    "input": [
+      "video strategy"
+    ],
+    "output": [
+      "video scripts"
+    ],
+    "status": "stable"
+  },
+
+
+  "package_agent": {
+    "version": "0.1",
+    "purpose": "Package product assets",
+    "input": [
+      "generated content"
+    ],
+    "output": [
+      "package folder"
+    ],
+    "status": "stable"
+  },
+
+
+  "export_agent": {
+    "version": "0.1",
+    "purpose": "Export final AI package",
+    "input": [
+      "package folder"
+    ],
+    "output": [
+      "release package"
+    ],
+    "status": "stable"
+  }
+}

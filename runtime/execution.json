@@ -1,0 +1,87 @@
+{
+    "product": "bmw_gear_shift_cover",
+    "status": "completed",
+    "current_agent": "export_agent",
+    "completed": 19,
+    "total": 19,
+    "start_time": "2026-07-14 16:32:10",
+    "agents": {
+        "product_init_agent": {
+            "status": "success",
+            "time": null
+        },
+        "research_agent": {
+            "status": "success",
+            "time": null
+        },
+        "competitor_agent": {
+            "status": "success",
+            "time": null
+        },
+        "image_analysis_agent": {
+            "status": "success",
+            "time": null
+        },
+        "product_score_agent": {
+            "status": "success",
+            "time": null
+        },
+        "market_research_agent": {
+            "status": "success",
+            "time": null
+        },
+        "review_mining_agent": {
+            "status": "success",
+            "time": null
+        },
+        "pricing_agent": {
+            "status": "success",
+            "time": null
+        },
+        "ads_creative_agent": {
+            "status": "success",
+            "time": null
+        },
+        "memory_agent": {
+            "status": "success",
+            "time": null
+        },
+        "intelligence_agent": {
+            "status": "success",
+            "time": null
+        },
+        "amazon_agent": {
+            "status": "success",
+            "time": null
+        },
+        "tiktok_agent": {
+            "status": "success",
+            "time": null
+        },
+        "xiaohongshu_agent": {
+            "status": "success",
+            "time": null
+        },
+        "listing_optimizer_agent": {
+            "status": "success",
+            "time": null
+        },
+        "image_agent": {
+            "status": "success",
+            "time": null
+        },
+        "video_agent": {
+            "status": "success",
+            "time": null
+        },
+        "package_agent": {
+            "status": "success",
+            "time": null
+        },
+        "export_agent": {
+            "status": "success",
+            "time": null
+        }
+    },
+    "end_time": "2026-07-14 16:32:14"
+}
