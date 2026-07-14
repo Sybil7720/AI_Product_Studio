@@ -65,3 +65,7 @@ output/
 
 # Cursor history
 .history/
+
+# Pipeline backups
+agents/*backup*.py
+agents/pipeline_before*.py
