@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<title>
+AI Asset Viewer
+</title>
+
+
+<style>
+
+body{
+
+font-family:
+Arial,
+Microsoft YaHei;
+
+background:#f4f5f7;
+
+padding:40px;
+
+}
+
+
+.card{
+
+background:white;
+
+padding:30px;
+
+border-radius:15px;
+
+box-shadow:
+0 5px 15px rgba(0,0,0,.08);
+
+}
+
+
+pre{
+
+white-space:pre-wrap;
+
+line-height:1.7;
+
+font-size:16px;
+
+}
+
+
+</style>
+
+
+</head>
+
+
+<body>
+
+
+<h1>
+🤖 AI Asset Viewer
+</h1>
+
+
+<div class="card">
+
+
+<h2>
+{{product}}
+</h2>
+
+
+<h3>
+📄 {{file}}
+</h3>
+
+
+<hr>
+
+
+<div class="markdown">
+
+{{content|safe}}
+
+</div>
+
+
+</div>
+
+
+<br>
+
+
+<a href="/product/{{product}}">
+⬅ Back Product
+
+</a>
+
+
+</body>
+
+</html>

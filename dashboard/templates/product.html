@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<title>
+AI Product Detail
+</title>
+
+
+<style>
+
+body{
+
+font-family:Arial;
+
+background:#f4f5f7;
+
+padding:40px;
+
+}
+
+
+.card{
+
+background:white;
+
+padding:30px;
+
+margin-bottom:20px;
+
+border-radius:15px;
+
+box-shadow:
+0 5px 15px rgba(0,0,0,.08);
+
+}
+
+
+h1{
+
+font-size:42px;
+
+}
+
+
+.asset{
+
+padding:12px;
+
+border-bottom:1px solid #eee;
+
+}
+
+
+.badge{
+
+display:inline-block;
+
+background:#22c55e;
+
+color:white;
+
+padding:8px 15px;
+
+border-radius:20px;
+
+}
+
+
+</style>
+
+
+</head>
+
+
+<body>
+
+
+<h1>
+🤖 Product Detail
+</h1>
+
+
+
+<div class="card">
+
+
+<h2>
+
+{{product}}
+
+</h2>
+
+
+<div class="badge">
+
+AI Generated Product
+
+</div>
+
+
+</div>
+
+
+
+
+<div class="card">
+
+
+<h2>
+Assets
+</h2>
+
+
+<p>
+
+Total:
+
+{{data.asset_count}}
+
+files
+
+</p>
+
+
+
+{% for item in data.assets %}
+
+
+<div class="asset">
+
+📄
+
+{{item.path}}
+
+</div>
+
+
+{% endfor %}
+
+
+
+</div>
+
+
+
+
+<div class="card">
+
+
+<a href="/">
+
+⬅ Back Dashboard
+
+</a>
+
+
+</div>
+
+
+
+</body>
+
+
+</html>

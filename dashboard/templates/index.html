@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+
+<head>
+
+<meta charset="UTF-8">
+
+<title>
+AI Product Studio Dashboard
+</title>
+
+
+<style>
+
+
+body {
+
+    font-family:
+    Arial,
+    "Microsoft YaHei",
+    sans-serif;
+
+    background:#f4f5f7;
+
+    padding:40px;
+
+}
+
+
+
+h1 {
+
+    margin-bottom:30px;
+
+}
+
+
+
+.card {
+
+    background:white;
+
+    padding:25px;
+
+    margin-bottom:20px;
+
+    border-radius:15px;
+
+    box-shadow:
+    0 5px 15px rgba(0,0,0,.08);
+
+}
+
+
+
+h2 {
+
+    margin-top:0;
+
+}
+
+
+
+.status {
+
+    font-size:24px;
+
+    font-weight:bold;
+
+    color:#16a34a;
+
+}
+
+
+
+select {
+
+    width:300px;
+
+    padding:10px;
+
+    font-size:16px;
+
+    border-radius:8px;
+
+}
+
+
+
+.progress {
+
+    height:25px;
+
+    background:#ddd;
+
+    border-radius:20px;
+
+    overflow:hidden;
+
+}
+
+
+
+.bar {
+
+    height:100%;
+
+    background:#22c55e;
+
+}
+
+
+
+.agent {
+
+    display:flex;
+
+    justify-content:space-between;
+
+    padding:10px;
+
+    border-bottom:1px solid #eee;
+
+}
+
+
+
+.tag {
+
+    background:#dcfce7;
+
+    padding:5px 12px;
+
+    border-radius:20px;
+
+}
+
+
+
+</style>
+
+
+</head>
+
+
+
+<body>
+
+
+<h1>
+🤖 AI Product Studio Dashboard
+</h1>
+
+
+
+<!-- Product Selector -->
+
+<div class="card">
+
+
+<h2>
+📦 Product Selector
+</h2>
+
+
+<select
+onchange="location=this.value"
+>
+
+
+<option>
+Select Product
+</option>
+
+
+{% for product in products %}
+
+<option value="/product/{{product}}">
+{{product}}
+</option>
+
+
+{% endfor %}
+
+
+</select>
+
+
+</div>
+
+
+
+
+
+<!-- Product Status -->
+
+
+<div class="card">
+
+
+<h2>
+Current Product
+</h2>
+
+
+<h3>
+🚗 {{execution.product}}
+</h3>
+
+<p>
+Available Products:
+{{products|length}}
+</p>
+
+
+<h2>
+Pipeline Status
+</h2>
+
+
+<div class="status">
+
+🟢 {{execution.status}}
+
+</div>
+
+
+</div>
+
+
+
+
+
+<!-- Progress -->
+
+
+<div class="card">
+
+
+<h2>
+Pipeline Progress
+</h2>
+
+
+
+{% set percent =
+(execution.completed / execution.total * 100)
+|round
+%}
+
+
+
+<div class="progress">
+
+
+<div class="bar"
+data-percent="{{percent}}">
+</div>
+
+
+</div>
+<script>
+
+document.querySelector(".bar").style.width =
+document.querySelector(".bar").dataset.percent + "%";
+
+</script>
+
+
+<p>
+
+Completed:
+
+{{execution.completed}}
+
+/
+
+{{execution.total}}
+
+Agents
+
+({{percent}}%)
+
+</p>
+
+
+</div>
+
+
+
+
+
+
+<!-- Metrics -->
+
+
+<div class="card">
+
+
+<h2>
+⚡ Agent Performance
+</h2>
+
+
+{% for name,data in metrics.items() %}
+
+
+<div class="agent">
+
+
+<span>
+
+{{name}}
+
+</span>
+
+
+
+<span class="tag">
+
+{{data.time}}s
+
+</span>
+
+
+
+</div>
+
+
+{% endfor %}
+
+
+
+</div>
+
+
+
+
+
+
+<!-- Ranking -->
+
+
+<div class="card">
+
+
+<h2>
+🏆 Agent Ranking
+</h2>
+
+
+
+{% for item in ranking %}
+
+
+<div class="agent">
+
+
+<span>
+
+{{item.name}}
+
+</span>
+
+
+<span>
+
+{{item.time}}s
+
+</span>
+
+
+</div>
+
+
+{% endfor %}
+
+
+
+</div>
+
+
+
+
+
+
+
+<!-- Runtime Stats -->
+
+
+<div class="card">
+
+
+<h2>
+📊 Runtime Statistics
+</h2>
+
+
+
+<div class="agent">
+
+<span>
+Total Runs
+</span>
+
+<span>
+
+{{stats.total}}
+
+</span>
+
+</div>
+
+
+
+<div class="agent">
+
+<span>
+Success
+</span>
+
+<span>
+
+{{stats.success}}
+
+</span>
+
+</div>
+
+
+
+<div class="agent">
+
+<span>
+Failed
+</span>
+
+<span>
+
+{{stats.failed}}
+
+</span>
+
+</div>
+
+
+
+</div>
+
+
+
+
+
+
+
+<!-- Logs -->
+
+
+<div class="card">
+
+
+<h2>
+📜 Runtime Logs
+</h2>
+
+
+
+{% for log in logs %}
+
+
+<div class="agent">
+
+
+{{log}}
+
+
+</div>
+
+
+{% endfor %}
+
+
+
+</div>
+
+
+
+
+
+
+<!-- Release -->
+
+
+<div class="card">
+
+
+<h2>
+📦 Release Package
+</h2>
+
+
+
+{% for item in releases %}
+
+
+<div class="agent">
+
+
+<span>
+
+📁 {{item}}
+
+</span>
+
+
+</div>
+
+
+{% endfor %}
+
+
+
+</div>
+
+
+
+</body>
+
+
+</html>
