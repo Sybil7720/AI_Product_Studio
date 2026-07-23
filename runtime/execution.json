@@ -1,8 +1,8 @@
 {
     "product": "bmw_gear_shift_cover",
-    "status": "running",
-    "current_agent": "video_api_agent",
-    "completed": 22,
+    "status": "completed",
+    "current_agent": null,
+    "completed": 26,
     "total": 26,
     "start_time": "2026-07-23 17:18:11",
     "agents": {
@@ -95,20 +95,21 @@
             "time": null
         },
         "video_api_agent": {
-            "status": "running",
+            "status": "success",
             "time": null
         },
         "video_quality_agent": {
-            "status": "waiting",
+            "status": "success",
             "time": null
         },
         "package_agent": {
-            "status": "waiting",
+            "status": "success",
             "time": null
         },
         "export_agent": {
-            "status": "waiting",
+            "status": "success",
             "time": null
         }
-    }
+    },
+    "end_time": "2026-07-23 17:20:43"
 }
