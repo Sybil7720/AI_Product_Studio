@@ -1,0 +1,191 @@
+import json
+from pathlib import Path
+
+
+
+def check_video_quality(product):
+
+
+    video_dir = (
+
+        Path("products")
+
+        /
+
+        product
+
+        /
+
+        "generated"
+
+        /
+
+        "videos"
+
+    )
+
+
+    results = []
+
+
+    for video in video_dir.glob("*"):
+
+
+        if video.suffix != ".mp4":
+
+            continue
+
+
+
+        size = video.stat().st_size
+
+
+
+        status = (
+            "success"
+            if size > 0
+            else
+            "failed"
+        )
+
+
+        results.append(
+
+            {
+
+                "file":
+                str(video),
+
+
+                "exists":
+                video.exists(),
+
+
+                "size":
+                size,
+
+
+                "status":
+                status
+
+            }
+
+        )
+
+
+
+    report = {
+
+
+        "product":
+        product,
+
+
+        "videos":
+        results,
+
+
+        "total":
+        len(results),
+
+
+        "passed":
+        all(
+
+            item["status"] == "success"
+
+            for item in results
+
+        )
+
+    }
+
+
+
+    output = (
+
+        Path("products")
+
+        /
+
+        product
+
+        /
+
+        "generated"
+
+        /
+
+        "video_quality_report.json"
+
+    )
+
+
+    with open(
+
+        output,
+
+        "w",
+
+        encoding="utf-8"
+
+    ) as f:
+
+
+        json.dump(
+
+            report,
+
+            f,
+
+            indent=4,
+
+            ensure_ascii=False
+
+        )
+
+
+
+    return output
+
+
+
+
+
+def main():
+
+
+    print("="*60)
+
+    print(
+        "Video Quality Agent V0.1"
+    )
+
+    print("="*60)
+
+
+
+    report = check_video_quality(
+
+        "bmw_gear_shift_cover"
+
+    )
+
+
+    print()
+
+    print(
+        "✅ Video quality report:"
+    )
+
+
+    print(
+        report
+    )
+
+
+
+
+if __name__ == "__main__":
+
+    main()

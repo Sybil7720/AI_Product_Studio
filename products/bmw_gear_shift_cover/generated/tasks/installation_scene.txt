@@ -1,0 +1,15 @@
+
+IMAGE GENERATION TASK
+
+Type:
+lifestyle
+
+
+Prompt:
+
+BMW interior installation scene, realistic automotive photography, luxury sport atmosphere
+
+
+Status:
+
+READY FOR IMAGE MODEL

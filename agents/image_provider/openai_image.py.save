@@ -1,0 +1,49 @@
+/usr/local/bin/python3 /Users/sybilxia/Desktop/AI_Product_Studio/agents/image_provider/openai_image.py
+from pathlib import Path
+
+
+def generate_image(
+    prompt,
+    output_path
+):
+
+    print("=" * 50)
+    print("Image Provider")
+    print("=" * 50)
+
+/usr/local/bin/python3 /Users/sybilxia/Desktop/AI_Product_Studio/agents/image_provider/openai_image.py
+    print("Prompt:")
+    print(prompt)
+
+
+    output_path = Path(
+        output_path
+    )
+
+
+    output_path.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+
+    # V0.2 placeholder
+    # 后续这里接 OpenAI / Flux API
+
+    with open(
+        output_path,
+        "wb"
+    ) as f:
+
+        f.write(
+            b"AI_IMAGE_PLACEHOLDER"
+        )
+
+
+    print(
+        "Created:",
+        output_path
+    )
+
+
+    return output_path

@@ -1,10 +1,10 @@
 {
     "product": "bmw_gear_shift_cover",
-    "status": "completed",
-    "current_agent": null,
-    "completed": 0,
-    "total": 19,
-    "start_time": "2026-07-15 18:52:39",
+    "status": "running",
+    "current_agent": "video_api_agent",
+    "completed": 22,
+    "total": 26,
+    "start_time": "2026-07-23 17:18:11",
     "agents": {
         "product_init_agent": {
             "status": "success",
@@ -38,15 +38,19 @@
             "status": "success",
             "time": null
         },
+        "decision_agent": {
+            "status": "success",
+            "time": null
+        },
+        "intelligence_agent": {
+            "status": "success",
+            "time": null
+        },
         "ads_creative_agent": {
             "status": "success",
             "time": null
         },
         "memory_agent": {
-            "status": "success",
-            "time": null
-        },
-        "intelligence_agent": {
             "status": "success",
             "time": null
         },
@@ -70,18 +74,41 @@
             "status": "success",
             "time": null
         },
+        "image_generator_agent": {
+            "status": "success",
+            "time": null
+        },
+        "image_api_agent": {
+            "status": "success",
+            "time": null
+        },
+        "image_quality_agent": {
+            "status": "success",
+            "time": null
+        },
         "video_agent": {
             "status": "success",
             "time": null
         },
-        "package_agent": {
+        "video_generator_agent": {
             "status": "success",
             "time": null
         },
+        "video_api_agent": {
+            "status": "running",
+            "time": null
+        },
+        "video_quality_agent": {
+            "status": "waiting",
+            "time": null
+        },
+        "package_agent": {
+            "status": "waiting",
+            "time": null
+        },
         "export_agent": {
-            "status": "success",
+            "status": "waiting",
             "time": null
         }
-    },
-    "end_time": "2026-07-15 18:52:42"
+    }
 }

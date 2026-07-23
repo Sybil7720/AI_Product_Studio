@@ -1,0 +1,11 @@
+{
+    "product": "bmw_gear_shift_cover",
+    "videos": [
+        {
+            "name": "tiktok_product_video",
+            "type": "short_video",
+            "duration": "12s",
+            "prompt": "\n\nCreate a 12 second premium automotive TikTok video.\n\n\nProduct:\n\nBMW Carbon Fiber Gear Shift Cover\n\n\nStyle:\n\nLuxury automotive commercial.\n\n\nScenes:\n\n1.\nBefore installation.\n\n\n2.\nInstallation process.\n\n\n3.\nFinal upgraded BMW interior.\n\n\nCamera:\n\nMacro lens.\n\nSmooth movement.\n\nCinematic lighting.\n\n4K realistic.\n\n\n"
+        }
+    ]
+}

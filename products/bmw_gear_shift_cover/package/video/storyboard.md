@@ -1,78 +1,59 @@
 
+
 # BMW Gear Shift Cover TikTok Storyboard
 
 
-## 0-3秒
-
-画面：
-
-宝马原车排挡区域。
+## 0-3s
+Scene:
+Original BMW interior.
 
 
-镜头：
+Camera:
+Macro close-up.
 
-快速推进特写。
 
-
-字幕：
+Hook:
 
 "Your BMW interior feels ordinary?"
 
-目的：
 
-制造痛点。
+---
+
+
+## 3-8s
+
+Scene:
+
+Installing carbon fiber cover.
+
+
+Camera:
+
+Hand installation close shot.
+
+
+Hook:
+
+"Upgrade in seconds"
 
 
 ---
 
 
-## 3-7秒
+## 8-12s
+
+Scene:
+
+Finished BMW interior.
 
 
-画面：
+Camera:
 
-手部安装碳纤维排挡贴盖。
-
-
-镜头：
-
-近距离安装。
+Cinematic movement.
 
 
-字幕：
-
-"Easy upgrade in seconds"
-
-
-目的：
-
-降低安装门槛。
-
-
----
-
-
-## 7-12秒
-
-
-画面：
-
-完成后的BMW内饰。
-
-
-镜头：
-
-环绕展示。
-
-
-字幕：
+Hook:
 
 "Small upgrade.
 Big difference."
-
-
-目的：
-
-强化价值。
-
 

@@ -1,0 +1,25 @@
+{
+    "product": "bmw_gear_shift_cover",
+    "images": [
+        {
+            "file": "products/bmw_gear_shift_cover/generated/images/detail_material.png",
+            "exists": true,
+            "size": 9047,
+            "status": "success"
+        },
+        {
+            "file": "products/bmw_gear_shift_cover/generated/images/main_image.png",
+            "exists": true,
+            "size": 9243,
+            "status": "success"
+        },
+        {
+            "file": "products/bmw_gear_shift_cover/generated/images/installation_scene.png",
+            "exists": true,
+            "size": 9227,
+            "status": "success"
+        }
+    ],
+    "total": 3,
+    "passed": true
+}

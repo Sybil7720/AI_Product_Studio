@@ -15,7 +15,8 @@ from dashboard_stats import (
     load_agent_ranking
 )
 
-
+from dashboard_decision import load_decision
+from dashboard_intelligence import load_intelligence
 
 LOG_PATH = Path(
     "logs/pipeline.log"
@@ -128,42 +129,38 @@ def load_release():
 @app.route("/")
 def index():
 
-
-
     execution = load_json(
         "execution.json"
     )
-
 
     metrics = load_json(
         "metrics.json"
     )
 
 
-    return render_template(
-
-        "index.html",
-
-        execution=execution,
-
-        metrics=metrics,
-
-        logs=load_logs(),
-
-        products=list_products(),
-
-        releases=load_release(),
-
-        stats=load_runtime_stats(),
-
-        ranking=load_agent_ranking()
-
+    decision = load_decision(
+        execution.get("product")
+    )
+    
+    intelligence = load_intelligence(
+        execution.get("product")
     )
 
+    
+    return render_template(
+        "index.html",
+        execution=execution,
+        metrics=metrics,
+        logs=load_logs(),
+        products=list_products(),
+        releases=load_release(),
+        stats=load_runtime_stats(),
+        ranking=load_agent_ranking(),
+        decision=decision,
+        intelligence=intelligence
+    )
 
-
-
-
+    
 
 
 

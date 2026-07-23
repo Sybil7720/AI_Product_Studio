@@ -16,6 +16,8 @@ PIPELINE = [
 
     "pricing_agent",
 
+    "decision_agent",
+
     "ads_creative_agent",
 
     "memory_agent",
@@ -31,6 +33,8 @@ PIPELINE = [
     "listing_optimizer_agent",
 
     "image_agent",
+
+    "image_generator_agent",
 
     "video_agent",
 

@@ -1,20 +1,21 @@
 {
   "product_init_agent": {
-  "version": "0.1",
-  "order": 10,
-  "purpose": "Initialize product workspace",
-  "input": [
-    "product_name"
-  ],
-  "output": [
-    "spec.md"
-  ],
-  "status": "stable"
+    "version": "0.1",
+    "order": 10,
+    "purpose": "Initialize product workspace",
+    "input": [
+      "product_name"
+    ],
+    "output": [
+      "spec.md"
+    ],
+    "status": "stable"
   },
 
 
   "research_agent": {
     "version": "0.5",
+    "order": 20,
     "purpose": "Research product market information",
     "input": [
       "spec.md"
@@ -28,6 +29,7 @@
 
   "competitor_agent": {
     "version": "0.1",
+    "order": 30,
     "purpose": "Analyze competitor products",
     "input": [
       "research.md"
@@ -41,6 +43,7 @@
 
   "image_analysis_agent": {
     "version": "0.1",
+    "order": 40,
     "purpose": "Analyze competitor images",
     "input": [
       "product images"
@@ -54,6 +57,7 @@
 
   "product_score_agent": {
     "version": "0.1",
+    "order": 50,
     "purpose": "Evaluate product opportunity",
     "input": [
       "research.md",
@@ -68,6 +72,7 @@
 
   "market_research_agent": {
     "version": "0.1",
+    "order": 60,
     "purpose": "Analyze market opportunity",
     "input": [
       "research data"
@@ -81,6 +86,7 @@
 
   "review_mining_agent": {
     "version": "0.1",
+    "order": 70,
     "purpose": "Mine customer pain points",
     "input": [
       "customer reviews"
@@ -94,6 +100,7 @@
 
   "pricing_agent": {
     "version": "0.1",
+    "order": 80,
     "purpose": "Generate pricing strategy",
     "input": [
       "market data",
@@ -106,12 +113,43 @@
   },
 
 
+  "decision_agent": {
+    "version": "0.1",
+    "order": 90,
+    "purpose": "Make product launch decision",
+    "input": [
+      "score.md",
+      "market data",
+      "pricing strategy"
+    ],
+    "output": [
+      "decision.json"
+    ],
+    "status": "stable"
+  },
+
+
+  "intelligence_agent": {
+    "version": "1.0",
+    "order": 100,
+    "purpose": "Generate product business strategy",
+    "input": [
+      "decision.json",
+      "product brain"
+    ],
+    "output": [
+      "intelligence/strategy.json"
+    ],
+    "status": "stable"
+  },
+
+
   "ads_creative_agent": {
     "version": "0.1",
+    "order": 110,
     "purpose": "Generate advertising creative strategy",
     "input": [
-      "customer_profile.md",
-      "differentiation.md"
+      "strategy"
     ],
     "output": [
       "ads/hooks.md",
@@ -124,6 +162,7 @@
 
   "memory_agent": {
     "version": "0.1",
+    "order": 120,
     "purpose": "Create product knowledge brain",
     "input": [
       "all product analysis"
@@ -135,21 +174,9 @@
   },
 
 
-  "intelligence_agent": {
-    "version": "0.3",
-    "purpose": "Generate product strategy",
-    "input": [
-      "product brain"
-    ],
-    "output": [
-      "strategy documents"
-    ],
-    "status": "stable"
-  },
-
-
   "amazon_agent": {
     "version": "0.1",
+    "order": 130,
     "purpose": "Generate Amazon listing",
     "input": [
       "product strategy"
@@ -163,6 +190,7 @@
 
   "tiktok_agent": {
     "version": "0.1",
+    "order": 140,
     "purpose": "Generate TikTok content",
     "input": [
       "product strategy"
@@ -176,6 +204,7 @@
 
   "xiaohongshu_agent": {
     "version": "0.1",
+    "order": 150,
     "purpose": "Generate Xiaohongshu content",
     "input": [
       "product strategy"
@@ -189,6 +218,7 @@
 
   "listing_optimizer_agent": {
     "version": "0.1",
+    "order": 160,
     "purpose": "Optimize conversion content",
     "input": [
       "listing"
@@ -200,54 +230,142 @@
   },
 
 
-  "image_agent": {
+"image_agent": {
     "version": "0.2",
+    "order": 170,
     "purpose": "Generate ecommerce image prompts",
     "input": [
-      "visual strategy"
+        "visual strategy"
     ],
     "output": [
-      "image prompts"
+        "image prompts"
     ],
     "status": "stable"
-  },
+},
 
 
-  "video_agent": {
+"image_generator_agent": {
+    "version": "0.1",
+    "order": 180,
+    "purpose": "Generate image production tasks",
+    "input": [
+        "image_strategy.json"
+    ],
+    "output": [
+        "image_tasks.json"
+    ],
+    "status": "stable"
+},
+
+
+"image_api_agent": {
+    "version": "0.1",
+    "order": 190,
+    "purpose": "Generate image assets",
+    "input": [
+        "image_tasks.json"
+    ],
+    "output": [
+        "generated/images"
+    ],
+    "status": "stable"
+},
+
+
+"image_quality_agent": {
+    "version": "0.1",
+    "order": 200,
+    "purpose": "Validate generated images",
+    "input": [
+        "generated/images"
+    ],
+    "output": [
+        "image_quality_report.json"
+    ],
+    "status": "stable"
+},
+
+
+"video_agent": {
     "version": "0.2",
+    "order": 210,
+    "purpose": "Generate video strategy",
+    "input": [
+        "product strategy"
+    ],
+    "output": [
+        "video tasks"
+    ],
+    "status": "stable"
+},
+
+
+"video_generator_agent": {
+    "version": "0.1",
+    "order": 220,
+    "purpose": "Generate video production tasks",
+    "input": [
+        "video strategy"
+    ],
+    "output": [
+        "video_tasks.json"
+    ],
+    "status": "stable"
+},
+
+
+"video_api_agent": {
+    "version": "0.1",
+    "order": 230,
     "purpose": "Generate video assets",
     "input": [
-      "video strategy"
+        "video_tasks.json"
     ],
     "output": [
-      "video scripts"
+        "generated/videos"
     ],
     "status": "stable"
-  },
+},
 
 
-  "package_agent": {
+"video_quality_agent": {
     "version": "0.1",
+    "order": 240,
+    "purpose": "Validate generated videos",
+    "input": [
+        "generated/videos"
+    ],
+    "output": [
+        "video_quality_report.json"
+    ],
+    "status": "stable"
+},
+
+
+"package_agent": {
+    "version": "0.1",
+    "order": 250,
     "purpose": "Package product assets",
     "input": [
-      "generated content"
+        "generated content"
     ],
     "output": [
-      "package folder"
+        "package folder"
     ],
     "status": "stable"
-  },
+},
 
 
-  "export_agent": {
+"export_agent": {
     "version": "0.1",
+    "order": 260,
     "purpose": "Export final AI package",
     "input": [
-      "package folder"
+        "package folder"
     ],
     "output": [
-      "release package"
+        "release package"
     ],
     "status": "stable"
-  }
+}
 }

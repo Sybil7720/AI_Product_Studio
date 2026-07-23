@@ -1,0 +1,13 @@
+{
+    "product": "bmw_gear_shift_cover",
+    "videos": [
+        {
+            "file": "products/bmw_gear_shift_cover/generated/videos/tiktok_product_video.mp4",
+            "exists": true,
+            "size": 17,
+            "status": "success"
+        }
+    ],
+    "total": 1,
+    "passed": true
+}

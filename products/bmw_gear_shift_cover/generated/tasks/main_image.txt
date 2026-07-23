@@ -1,0 +1,15 @@
+
+IMAGE GENERATION TASK
+
+Type:
+ecommerce_main
+
+
+Prompt:
+
+Premium automotive accessory product photo, BMW interior modification style, carbon fiber texture, luxury sport atmosphere, professional ecommerce photography
+
+
+Status:
+
+READY FOR IMAGE MODEL

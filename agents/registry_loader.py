@@ -1,66 +1,165 @@
 import json
+import os
+
 from pathlib import Path
 
 
-REGISTRY_PATH = (
-    Path("agents")
-    / "registry"
-    / "agents.json"
-)
+
+def get_registry_path():
+
+    registry_name = os.getenv(
+        "AGENT_REGISTRY",
+        "agents.json"
+    )
+
+
+    return (
+
+        Path("agents")
+
+        /
+
+        "registry"
+
+        /
+
+        registry_name
+
+    )
+
+
 
 
 
 def load_agents():
 
+
+    registry_path = get_registry_path()
+
+
     with open(
-        REGISTRY_PATH,
+
+        registry_path,
+
         "r",
+
         encoding="utf-8"
+
     ) as f:
 
         registry = json.load(f)
 
 
+
     agents = []
+
+    orders = {}
+
 
 
     for name, info in registry.items():
 
-        if info.get("status") == "stable":
 
-            agents.append(
-                (
-                    info.get("order", 999),
-                    name
-                )
+        if info.get("status") != "stable":
+
+            continue
+
+
+
+        order = info.get(
+            "order",
+            999
+        )
+
+
+        # 检查 order 冲突
+
+        if order in orders:
+
+            raise ValueError(
+
+                f"""
+
+Agent order conflict:
+
+{orders[order]}
+
+and
+
+{name}
+
+both use order {order}
+
+Please update registry.
+
+"""
+
             )
 
 
+
+        orders[order] = name
+
+
+
+        agents.append(
+
+            (
+                order,
+
+                name
+
+            )
+
+        )
+
+
+
     agents.sort(
-        key=lambda x: x[0]
+
+        key=lambda x:x[0]
+
     )
 
 
     return [
-        agent[1]
-        for agent in agents
+
+        item[1]
+
+        for item in agents
+
     ]
+
+
 
 
 
 if __name__ == "__main__":
 
+
     agents = load_agents()
 
+
+    print()
 
     print(
         "Registered Agents:"
     )
 
 
-    for agent in agents:
+    print(
+        f"Total: {len(agents)}"
+    )
+
+
+    print()
+
+
+    for index, agent in enumerate(
+        agents,
+        1
+    ):
 
         print(
-            "-",
-            agent
+            f"{index}. {agent}"
         )

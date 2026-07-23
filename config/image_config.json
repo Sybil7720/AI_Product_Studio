@@ -1,0 +1,5 @@
+{
+    "provider": "openai",
+    "model": "gpt-image-1",
+    "size": "1024x1024"
+}

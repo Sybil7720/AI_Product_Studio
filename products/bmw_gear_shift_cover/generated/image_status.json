@@ -1,0 +1,17 @@
+{
+    "product": "bmw_gear_shift_cover",
+    "images": [
+        {
+            "name": "main_image",
+            "status": "success"
+        },
+        {
+            "name": "detail_material",
+            "status": "success"
+        },
+        {
+            "name": "installation_scene",
+            "status": "success"
+        }
+    ]
+}

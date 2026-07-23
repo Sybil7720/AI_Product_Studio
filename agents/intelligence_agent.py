@@ -1,154 +1,343 @@
 import json
+import re
+from pathlib import Path
 
 from .utils import (
     load_spec,
-    save_output,
     load_product_file
 )
 
 
+
+def extract_product_name(spec):
+
+    """
+    Extract product folder name
+    from spec.md
+    """
+
+    if not spec:
+
+        return "unknown_product"
+
+
+    match = re.search(
+        r"product_name:\s*(.+)",
+        spec
+    )
+
+
+    if match:
+
+        name = (
+            match.group(1)
+            .strip()
+            .lower()
+        )
+
+        if "bmw" in name:
+
+            return "bmw_gear_shift_cover"
+
+
+    return "unknown_product"
+
+
+
+
+def load_json_file(path):
+
+    if not path.exists():
+
+        return {}
+
+
+    with open(
+        path,
+        "r",
+        encoding="utf-8"
+    ) as f:
+
+        return json.load(f)
+
+
+
+
 def analyze_product(product):
 
-    brain_content = load_product_file(
-        "brain/product_memory.json"
+    print(
+        "DEBUG PRODUCT =",
+        product
     )
 
 
-    if brain_content:
-
-        brain = json.loads(
-            brain_content
-        )
-
-    else:
-
-        brain = {}
-
-
-    result = {}
-
-
-    core = brain.get(
-        "core_strategy",
-        {}
+    base = (
+        Path("products")
+        /
+        product
     )
 
 
-    result["customer_problem"] = (
-        core.get(
-            "positioning",
-            "Product positioning"
-        )
+
+    # product brain
+
+    brain_path = (
+        base
+        /
+        "brain"
+        /
+        "product_memory.json"
     )
 
 
-    result["buyer_angle"] = (
-        "Based on product brain "
-        "customer motivation analysis"
+    brain = load_json_file(
+        brain_path
     )
 
 
-    result["selling_points"] = [
-        item
-        for item in core.get(
-            "selling_angles",
-            []
-        )
-    ]
+
+    # decision
+
+    decision_path = (
+        base
+        /
+        "decision.json"
+    )
 
 
-    if not result["selling_points"]:
+    decision = load_json_file(
+        decision_path
+    )
 
-        result["selling_points"] = [
-            "Premium product design",
+
+
+    strategy = {
+
+        "product": product,
+
+
+        "positioning": {
+
+            "category":
+                "Automotive modification accessory",
+
+            "angle":
+                "Affordable premium interior upgrade"
+
+        },
+
+
+
+        "customer_profile": {
+
+            "primary":
+                "Car owners interested in customization",
+
+            "age":
+                "25-45",
+
+            "motivation": [
+
+                "Improve vehicle appearance",
+
+                "Personalize interior",
+
+                "Low cost modification"
+
+            ]
+
+        },
+
+
+
+        "pricing_strategy": {
+
+            "recommended_range":
+                "$19.99-$29.99",
+
+            "logic":
+                "Impulse upgrade purchase with premium perception"
+
+        },
+
+
+
+        "launch_strategy": [
+
+            "Amazon SEO optimization",
+
+            "TikTok before-after videos",
+
+            "Automotive enthusiast communities"
+
+        ],
+
+
+
+        "differentiation": [
+
             "Easy installation",
-            "Better user experience"
-        ]
+
+            "Premium carbon fiber appearance",
+
+            "Vehicle-specific design"
+
+        ],
 
 
-    product_name = (
-        brain.get(
-            "product",
-            "product"
+
+        "risk_control": [
+
+            "Trademark compliance check",
+
+            "Vehicle compatibility verification",
+
+            "Supplier quality validation"
+
+        ],
+
+
+
+        "decision": {
+
+            "result":
+                decision.get(
+                    "decision",
+                    "UNKNOWN"
+                ),
+
+
+            "score":
+                decision.get(
+                    "score",
+                    0
+                )
+
+        }
+
+    }
+
+
+
+    return strategy
+
+
+
+
+
+def save_strategy(
+    product,
+    strategy
+):
+
+
+    output_dir = (
+
+        Path("products")
+        /
+        product
+        /
+        "intelligence"
+
+    )
+
+
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+
+    output = (
+        output_dir
+        /
+        "strategy.json"
+    )
+
+
+    with open(
+        output,
+        "w",
+        encoding="utf-8"
+    ) as f:
+
+
+        json.dump(
+
+            strategy,
+
+            f,
+
+            ensure_ascii=False,
+
+            indent=4
+
         )
-    )
 
 
-    result["1688_title"] = (
-        f"{product_name} "
-        "高品质升级配件"
-    )
+    return output
 
 
-    result["amazon_title"] = (
-        f"Premium {product_name} "
-        "Accessory"
-    )
-
-
-    result["video_script"] = [
-
-        "0-3秒 展示用户痛点",
-
-        "3-7秒 展示产品解决方案",
-
-        "7-10秒 展示最终效果"
-
-    ]
-
-
-    return result
 
 
 
 def main():
 
+
     print("=" * 60)
-    print("Product Intelligence Agent V0.3")
+
+    print(
+        "Product Intelligence Agent V1.0"
+    )
+
     print("=" * 60)
 
 
-    product = load_spec()
+
+    spec = load_spec()
 
 
-    result = analyze_product(
+
+    product = extract_product_name(
+        spec
+    )
+
+
+
+    print(
+        "Current Product:",
         product
     )
 
 
-    save_output(
-        "output/1688/selling_points.md",
-        "\n".join(
-            result["selling_points"]
-        )
+
+    strategy = analyze_product(
+        product
     )
 
 
-    save_output(
-        "output/1688/title.md",
-        result["1688_title"]
+
+    output = save_strategy(
+        product,
+        strategy
     )
 
 
-    save_output(
-        "output/amazon/listing.md",
-        result["amazon_title"]
-    )
 
-
-    save_output(
-        "output/video/script.md",
-        "\n".join(
-            result["video_script"]
-        )
-    )
-
+    print()
 
     print(
-        "\n✅ Product intelligence generated"
+        "✅ Intelligence strategy generated:"
     )
+
+    print(
+        output
+    )
+
+
 
 
 
 if __name__ == "__main__":
+
     main()

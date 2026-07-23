@@ -24,7 +24,7 @@ from .metrics_manager import (
 
 
 
-def run_agent(agent):
+def run_agent(agent, product):
 
     print("\n")
     print("=" * 60)
@@ -50,7 +50,8 @@ def run_agent(agent):
             [
                 sys.executable,
                 "-m",
-                f"agents.{agent}"
+                f"agents.{agent}",
+                product
             ],
             check=True
         )
@@ -134,10 +135,9 @@ def main():
 
     print("""
 ========================================
-AI Product Pipeline V1.0
+AI Product Pipeline V1.5
 ========================================
 """)
-
 
 
     agents = load_agents()
@@ -153,7 +153,10 @@ AI Product Pipeline V1.0
 
     for agent in agents:
 
-        run_agent(agent)
+        run_agent(
+            agent,
+            product
+        )
 
 
 
@@ -166,8 +169,6 @@ AI Product Pipeline V1.0
 ✅ Product package generated
 ========================================
 """)
-
-
 
 
 

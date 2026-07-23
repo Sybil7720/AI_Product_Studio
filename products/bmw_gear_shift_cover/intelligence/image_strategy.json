@@ -1,0 +1,38 @@
+{
+    "product": "bmw_gear_shift_cover",
+    "visual_direction": {
+        "style": "premium automotive ecommerce",
+        "theme": "Affordable premium interior upgrade",
+        "tone": "luxury sport modification"
+    },
+    "main_image": {
+        "purpose": "First impression conversion",
+        "scene": "clean premium automotive studio",
+        "camera": "45 degree product photography",
+        "focus": [
+            "carbon fiber texture",
+            "premium finish",
+            "installation result"
+        ]
+    },
+    "detail_images": [
+        {
+            "type": "material",
+            "content": "ABS material and carbon fiber texture macro"
+        },
+        {
+            "type": "installation",
+            "content": "adhesive installation process"
+        },
+        {
+            "type": "compatibility",
+            "content": "BMW model compatibility display"
+        }
+    ],
+    "scene_images": [
+        "BMW interior driving scene",
+        "sport modification atmosphere",
+        "night ambient lighting"
+    ],
+    "generator_prompt": "Premium automotive accessory product photo, BMW interior modification style, carbon fiber texture, luxury sport atmosphere, professional ecommerce photography"
+}

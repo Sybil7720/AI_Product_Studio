@@ -17,7 +17,6 @@ def save_state(data):
         exist_ok=True
     )
 
-
     with open(
         STATE_PATH,
         "w",
@@ -30,6 +29,23 @@ def save_state(data):
             ensure_ascii=False,
             indent=4
         )
+
+
+
+def load_state():
+
+    if not STATE_PATH.exists():
+
+        return None
+
+
+    with open(
+        STATE_PATH,
+        "r",
+        encoding="utf-8"
+    ) as f:
+
+        return json.load(f)
 
 
 
@@ -69,38 +85,45 @@ def init_state(product, agents):
 
     save_state(state)
 
+
+
 def update_agent_status(agent, status):
 
-    if not STATE_PATH.exists():
+    state = load_state()
+
+    if state is None:
+
         return
 
 
-    with open(
-        STATE_PATH,
-        "r",
-        encoding="utf-8"
-    ) as f:
+    if agent not in state["agents"]:
 
-        state = json.load(f)
+        return
 
 
-    if agent in state["agents"]:
+    old_status = (
+        state["agents"][agent]["status"]
+    )
 
-        state["agents"][agent]["status"] = status
+
+    state["agents"][agent]["status"] = status
 
 
-    with open(
-        STATE_PATH,
-        "w",
-        encoding="utf-8"
-    ) as f:
+    # 只统计第一次成功
+    if (
+        status == "success"
+        and old_status != "success"
+    ):
 
-        json.dump(
-            state,
-            f,
-            indent=4,
-            ensure_ascii=False
-        )
+        state["completed"] += 1
+
+
+    state["current_agent"] = agent
+
+
+    save_state(state)
+
+
 
 def update_agent(
     agent,
@@ -108,55 +131,58 @@ def update_agent(
     duration=None
 ):
 
-    if not STATE_PATH.exists():
+    state = load_state()
+
+    if state is None:
 
         return
 
 
-    with open(
-        STATE_PATH,
-        "r",
-        encoding="utf-8"
-    ) as f:
+    if agent not in state["agents"]:
 
-        state = json.load(f)
+        return
 
 
-    state["current_agent"] = agent
+    old_status = (
+        state["agents"][agent]["status"]
+    )
 
 
     state["agents"][agent]["status"] = status
 
 
-    if duration:
+    if duration is not None:
 
         state["agents"][agent]["time"] = duration
 
 
-    if status == "success":
+    if (
+        status == "success"
+        and old_status != "success"
+    ):
 
         state["completed"] += 1
 
 
+    state["current_agent"] = agent
+
+
     save_state(state)
+
+
 
 def finish_state():
 
-    if not STATE_PATH.exists():
+    state = load_state()
+
+    if state is None:
 
         return
 
 
-    with open(
-        STATE_PATH,
-        "r",
-        encoding="utf-8"
-     ) as f:
-
-        state = json.load(f)
-
-
     state["status"] = "completed"
+
+    state["current_agent"] = None
 
 
     state["end_time"] = (

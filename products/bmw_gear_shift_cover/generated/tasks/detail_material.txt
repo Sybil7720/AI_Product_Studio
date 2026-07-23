@@ -1,0 +1,15 @@
+
+IMAGE GENERATION TASK
+
+Type:
+detail
+
+
+Prompt:
+
+Product material close up, ABS plastic, carbon fiber texture, premium automotive accessory
+
+
+Status:
+
+READY FOR IMAGE MODEL

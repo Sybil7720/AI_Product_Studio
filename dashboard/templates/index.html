@@ -233,11 +233,158 @@ Pipeline Status
 
 
 <!-- Progress -->
+<div class="card">
 
+<h2>
+🧠 Product Decision
+</h2>
+
+
+<h3>
+{{execution.product}}
+</h3>
+
+
+<div class="status">
+
+{% if decision.decision == "GO" %}
+
+🟢 {{decision.decision}}
+
+{% else %}
+
+🔴 {{decision.decision}}
+
+{% endif %}
+
+</div>
+
+
+<h2>
+
+Score:
+{{decision.score}} / 100
+
+</h2>
+
+
+
+<h3>
+Dimensions
+</h3>
+
+
+{% for key,value in decision.dimensions.items() %}
+
+<div class="agent">
+
+<span>
+{{key}}
+</span>
+
+<span>
+{{value}}
+</span>
+
+</div>
+
+{% endfor %}
+
+
+
+<h3>
+Risk
+</h3>
+
+
+{% for item in decision.risk %}
+
+<div class="agent">
+
+⚠ {{item}}
+
+</div>
+
+{% endfor %}
+
+
+
+<h3>
+Reason
+</h3>
+
+
+{% for item in decision.reason %}
+
+<div class="agent">
+
+✓ {{item}}
+
+</div>
+
+{% endfor %}
+
+
+</div>
 
 <div class="card">
 
+<div class="card">
 
+<h2>
+🧠 AI Strategy Intelligence
+</h2>
+
+
+<h3>
+Positioning
+</h3>
+
+
+<p>
+{{intelligence.positioning.angle}}
+</p>
+
+
+<h3>
+Target Customer
+</h3>
+
+
+<p>
+{{intelligence.target_customer.primary}}
+</p>
+
+
+
+<h3>
+Pricing Strategy
+</h3>
+
+
+<p>
+{{intelligence.pricing_strategy.recommended_price}}
+</p>
+
+
+
+<h3>
+Launch Strategy
+</h3>
+
+
+{% for item in intelligence.launch_strategy %}
+
+<div class="agent">
+
+🚀 {{item}}
+
+</div>
+
+{% endfor %}
+
+
+</div>
 <h2>
 Pipeline Progress
 </h2>

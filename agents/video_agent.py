@@ -1,3 +1,7 @@
+import json
+
+from pathlib import Path
+
 from .utils import (
     load_spec,
     save_output,
@@ -5,253 +9,298 @@ from .utils import (
 )
 
 
+
+def check_image_quality(product):
+
+    report = (
+
+         Path("products")
+         /
+         product
+         /
+         "generated"
+         /
+         "image_quality_report.json"
+    )
+
+
+    if not report.exists():
+
+        print(
+             "❌ Image quality report missing"
+        )
+        return False
+
+
+    with open(
+         report,
+         "r",
+         encoding="utf-8"
+    ) as f:
+         data = json.load(f)
+
+
+
+    if data.get("passed"):
+        print(
+             "✅ Image quality passed"
+        )
+        return True
+
+
+    else:
+
+        print(
+             "❌ Image quality failed"
+        )
+
+        return False
+
+
+
 def generate_video(
-    product,
-    customer_profile,
-    differentiation,
-    hooks
+     product,
+     customer_profile,
+     differentiation,
+     hooks
 ):
 
-    video = {}
+
+     video = {}
 
 
-    video["strategy"] = f"""
+
+     video["strategy"] = f"""
 # Video Strategy
 
+## Product
+{product}
 
-## Target Customer
-
+## Customer
 {customer_profile}
 
 
 ## Differentiation
-
 {differentiation}
 
-
-## TikTok Hook Reference
-
+## TikTok Hooks
 {hooks}
 
 
-## Core Conversion Logic
+## Conversion Logic
 
 
-第一秒：
-制造原车内饰普通的痛点。
+0-3 seconds:
+Show original problem.
 
 
-中间：
-展示快速安装，降低购买顾虑。
+3-8 seconds:
+Show installation.
 
 
-最后：
-展示升级效果，制造购买欲。
-
+8-12 seconds:
+Show upgraded result.
 
 """
 
 
 
-    video["storyboard"] = """
+     video["storyboard"] = """
+
 # BMW Gear Shift Cover TikTok Storyboard
 
 
-## 0-3秒
-
-画面：
-
-宝马原车排挡区域。
+## 0-3s
+Scene:
+Original BMW interior.
 
 
-镜头：
+Camera:
+Macro close-up.
 
-快速推进特写。
 
-
-字幕：
+Hook:
 
 "Your BMW interior feels ordinary?"
 
-目的：
 
-制造痛点。
+---
+
+
+## 3-8s
+
+Scene:
+
+Installing carbon fiber cover.
+
+
+Camera:
+
+Hand installation close shot.
+
+
+Hook:
+
+"Upgrade in seconds"
 
 
 ---
 
 
-## 3-7秒
+## 8-12s
+
+Scene:
+
+Finished BMW interior.
 
 
-画面：
+Camera:
 
-手部安装碳纤维排挡贴盖。
-
-
-镜头：
-
-近距离安装。
+Cinematic movement.
 
 
-字幕：
-
-"Easy upgrade in seconds"
-
-
-目的：
-
-降低安装门槛。
-
-
----
-
-
-## 7-12秒
-
-
-画面：
-
-完成后的BMW内饰。
-
-
-镜头：
-
-环绕展示。
-
-
-字幕：
+Hook:
 
 "Small upgrade.
 Big difference."
 
-
-目的：
-
-强化价值。
-
-
 """
 
 
 
-    video["ai_prompt"] = """
-Create a 12-second premium automotive short video.
+     video["ai_prompt"] = """
+
+Create a 12 second premium automotive TikTok video.
 
 
 Product:
 
-BMW Carbon Fiber Gear Shift Cover.
+BMW Carbon Fiber Gear Shift Cover
 
 
 Style:
 
 Luxury automotive commercial.
 
-TikTok product marketing style.
 
-
-Scene:
-
-Real BMW interior.
-
-Cinematic lighting.
-
-Close-up macro shots.
-
-Smooth camera movement.
-
-
-Sequence:
-
+Scenes:
 
 1.
 Before installation.
-Show ordinary factory interior.
 
 
 2.
-Hands installing carbon fiber cover.
+Installation process.
 
 
 3.
-Final upgraded interior.
-
-
-Mood:
-
-Sporty,
-premium,
-modern,
-realistic.
+Final upgraded BMW interior.
 
 
 Camera:
 
 Macro lens.
-Slow motion.
-4K realistic product video.
+
+Smooth movement.
+
+Cinematic lighting.
+
+4K realistic.
+
 
 """
 
 
 
-    return video
+     return video
+
+
 
 
 
 def main():
 
+
     print("=" * 60)
-    print("Video Agent V0.2")
+
+    print(
+         "Video Agent V1.0"
+    )
+
     print("=" * 60)
 
 
-product = load_spec()
 
-
-customer_profile = load_product_file(
-    "strategy/customer_profile.md"
-)
-
-
-differentiation = load_product_file(
-    "strategy/differentiation.md"
-)
-
-
-hooks = load_product_file(
-    "tiktok/hooks.md"
-)
-
-
-
-video = generate_video(
-    product,
-    customer_profile,
-    differentiation,
-    hooks
-)
-
-save_output(
-    "output/video/video_strategy.md",
-    video["strategy"]
-)
-
-save_output(
-        "output/video/storyboard.md",
-        video["storyboard"]
+    product_name = (
+        "bmw_gear_shift_cover"
     )
 
 
-save_output(
-        "output/video/ai_video_prompt.md",
-        video["ai_prompt"]
+    if not check_image_quality(
+         product_name
+    ):
+
+        print(
+             "Video generation stopped."
+        )
+
+        return
+
+
+
+    product = load_spec()
+
+
+    customer_profile = load_product_file(
+         "strategy/customer_profile.md"
     )
 
 
-print("\n✅ Video assets generated")
+    differentiation = load_product_file(
+         "strategy/differentiation.md"
+    )
+
+
+    hooks = load_product_file(
+         "tiktok/hooks.md"
+    )
+
+
+
+    video = generate_video(
+         product,
+         customer_profile,
+         differentiation,
+         hooks
+    )
+
+
+
+    save_output(
+         "output/video/video_strategy.md",
+         video["strategy"]
+    )
+
+
+    save_output(
+         "output/video/storyboard.md",
+         video["storyboard"]
+    )
+
+
+    save_output(
+         "output/video/ai_video_prompt.md",
+         video["ai_prompt"]
+    )
+
+
+    print(
+         "\n✅ Video assets generated"
+    )
+
+
 
 
 if __name__ == "__main__":
-    main()
+
+     main()

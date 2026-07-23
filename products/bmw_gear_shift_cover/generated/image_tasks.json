@@ -1,0 +1,20 @@
+{
+    "product": "bmw_gear_shift_cover",
+    "images": [
+        {
+            "name": "main_image",
+            "type": "ecommerce_main",
+            "prompt": "Premium automotive accessory product photo, BMW interior modification style, carbon fiber texture, luxury sport atmosphere, professional ecommerce photography"
+        },
+        {
+            "name": "detail_material",
+            "type": "detail",
+            "prompt": "Product material close up, ABS plastic, carbon fiber texture, premium automotive accessory"
+        },
+        {
+            "name": "installation_scene",
+            "type": "lifestyle",
+            "prompt": "BMW interior installation scene, realistic automotive photography, luxury sport atmosphere"
+        }
+    ]
+}
