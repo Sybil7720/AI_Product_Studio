@@ -1,4 +1,6 @@
 import json
+import os
+from datetime import datetime
 from pathlib import Path
 
 from .product_context import get_product, set_product
@@ -27,6 +29,22 @@ def load_queries(product):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def save_provider_status(product, provider, status, error=""):
+    output_dir = Path("products") / product / "references"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    data = {
+        "provider": provider,
+        "request_time": datetime.now().isoformat(),
+        "status": status,
+        "error": error,
+    }
+    (output_dir / "provider_status.json").write_text(
+        json.dumps(data, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return data
+
+
 def _normalized(reference, query, platform, match_type, source_type):
     return {
         "reference_id": str(reference.get("reference_id", "")),
@@ -50,26 +68,35 @@ def _normalized(reference, query, platform, match_type, source_type):
 def search_references(product):
     query_plan = load_queries(product)
     queries = query_plan.get("queries", {})
-    provider = get_provider()
+    provider_name = os.getenv("REFERENCE_PROVIDER", "mock").lower()
+    try:
+        provider = get_provider()
+    except Exception as exc:
+        save_provider_status(product, provider_name, "failed", str(exc))
+        raise
     references = []
 
-    for key, (platform, match_type, source_type) in INTENT_SEARCHES.items():
-        values = queries.get(key, [])
-        if values:
-            for item in provider(values[0], platform=platform, top_k=2):
-                references.append(_normalized(item, values[0], platform, match_type, source_type))
+    try:
+        for key, (platform, match_type, source_type) in INTENT_SEARCHES.items():
+            values = queries.get(key, [])
+            if values:
+                for item in provider(values[0], platform=platform, top_k=2):
+                    references.append(_normalized(item, values[0], platform, match_type, source_type))
 
-    for key, platform in PLATFORMS.items():
-        values = queries.get(key, [])
-        if values:
-            for item in provider(values[0], platform=platform, top_k=1):
-                references.append(_normalized(item, values[0], platform, "same", "listing"))
+        for key, platform in PLATFORMS.items():
+            values = queries.get(key, [])
+            if values:
+                for item in provider(values[0], platform=platform, top_k=1):
+                    references.append(_normalized(item, values[0], platform, "same", "listing"))
+    except Exception as exc:
+        save_provider_status(product, provider_name, "failed", str(exc))
+        raise
 
     unique = {item["reference_id"]: item for item in references}
     data = {
         "schema_version": SCHEMA_VERSION,
         "product": product,
-        "provider": "mock",
+        "provider": provider_name,
         "references": sorted(unique.values(), key=lambda item: item["reference_id"]),
     }
     output_dir = Path("products") / product / "references"
@@ -79,6 +106,7 @@ def search_references(product):
         json.dumps(data, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    save_provider_status(product, provider_name, "success")
     return data
 
 
