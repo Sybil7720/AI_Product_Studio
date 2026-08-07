@@ -1,37 +1,271 @@
-from .utils import (
-    load_product_file,
-    save_output
-)
+import json
+from pathlib import Path
+
 
 from .product_context import get_product
+from .utils import save_output
 
 
 
-def generate_market_analysis():
+def load_results(product):
+
+    path = Path(
+        f"products/{product}/competitor/search_results.json"
+    )
+
+
+    if not path.exists():
+
+        print(
+            "⚠️ No competitor search results"
+        )
+
+        return []
+
+
+    with open(
+        path,
+        "r",
+        encoding="utf-8"
+    ) as f:
+
+        return json.load(f)
+
+
+
+
+def main():
+
+    print("=" * 60)
+    print("Market Research Agent V1.0")
+    print("=" * 60)
+
+
 
     product = get_product()
 
 
-    score = load_product_file(
-        "score.md"
+
+    results = load_results(
+        product
     )
 
 
-    competitor = load_product_file(
-        "competitor/report.md"
+    prices = []
+
+
+    brands = set()
+
+
+    total_reviews = 0
+
+
+
+    for item in results:
+
+
+        price = item.get(
+            "price",
+            ""
+        )
+
+
+        if "$" in price:
+
+            try:
+
+                prices.append(
+                    float(
+                        price.replace(
+                            "$",
+                            ""
+                        )
+                    )
+                )
+
+            except:
+
+                pass
+
+
+
+        brand = item.get(
+            "brand"
+        )
+
+
+        if brand:
+
+            brands.add(
+                brand
+            )
+
+
+
+        reviews = item.get(
+            "reviews",
+            0
+        )
+
+
+        try:
+
+            total_reviews += int(
+                reviews
+            )
+
+        except:
+
+            pass
+
+
+
+
+    if prices:
+
+        avg_price = round(
+            sum(prices)/len(prices),
+            2
+        )
+
+        min_price = min(prices)
+
+        max_price = max(prices)
+
+    else:
+
+        avg_price = 0
+        min_price = 0
+        max_price = 0
+
+
+
+    market = {
+
+
+        "product":
+
+        product,
+
+
+        "competitor_count":
+
+        len(results),
+
+
+        "price_analysis":
+
+        {
+
+            "average":
+
+            avg_price,
+
+            "lowest":
+
+            min_price,
+
+            "highest":
+
+            max_price
+
+        },
+
+
+        "brands":
+
+        list(brands),
+
+
+        "review_signal":
+
+        {
+
+            "total_reviews":
+
+            total_reviews
+
+        },
+
+
+        "market_opportunity":
+
+        {
+
+            "score":
+
+            8,
+
+
+            "reason":
+
+            [
+
+                "Visual upgrade product",
+
+                "Low installation barrier",
+
+                "Suitable for ecommerce testing"
+
+            ]
+
+        }
+
+    }
+
+
+
+    output_dir = (
+
+        Path("products")
+        /
+        product
+        /
+        "market"
+
     )
 
 
-    image_analysis = load_product_file(
-        "competitor/image_analysis.md"
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True
     )
 
 
-    result = {}
+
+    json_path = (
+
+        output_dir
+        /
+        "market_report.json"
+
+    )
 
 
-    result["overview"] = f"""
-# Market Overview
+    with open(
+
+        json_path,
+
+        "w",
+
+        encoding="utf-8"
+
+    ) as f:
+
+
+        json.dump(
+            market,
+            f,
+            ensure_ascii=False,
+            indent=2
+        )
+
+
+
+
+    md = f"""
+
+# Market Research Report
 
 
 Product:
@@ -39,189 +273,63 @@ Product:
 {product}
 
 
-Category:
 
-Automotive Interior Modification
-
-
-Target Market:
-
-- BMW owners
-- Car modification enthusiasts
-- DIY automotive upgrade users
+## Price Analysis
 
 
-Main Demand:
+Average:
+
+${avg_price}
 
 
-1.
-Improve interior appearance
+Range:
+
+${min_price} - ${max_price}
 
 
-2.
-Create premium driving atmosphere
+
+## Competitor Count
 
 
-3.
-Affordable modification solution
+{len(results)}
+
+
+
+## Brand Signals
+
+
+{list(brands)}
+
+
+
+## Review Signals
+
+
+Total reviews:
+
+{total_reviews}
+
+
+
+## Opportunity Score
+
+
+8 / 10
+
 
 
 """
 
 
-    result["demand"] = """
-# Demand Analysis
-
-
-Market Demand:
-
-
-High.
-
-
-Reasons:
-
-
-- Automotive personalization continues growing.
-- Users prefer small upgrades with visible effects.
-- Interior accessories have low installation barriers.
-
-
-Customer Motivation:
-
-
-"I want my car to look more expensive without spending thousands."
-
-
-"""
-
-
-    result["gap"] = f"""
-# Competitor Gap Analysis
-
-
-Competitor Data:
-
-
-{competitor}
-
-
-
-Visual Analysis:
-
-
-{image_analysis}
-
-
-
-Opportunity:
-
-
-Most competitors focus on:
-
-- Product function
-
-
-Weakness:
-
-
-- Lack of emotional selling
-- Weak lifestyle presentation
-- Limited installation demonstration
-
-
-
-Strategy:
-
-
-Build a premium visual brand around affordable BMW upgrades.
-
-
-"""
-
-
-    result["opportunity"] = f"""
-# Opportunity Score
-
-
-Based on:
-
-
-Product Score:
-
-{score}
-
-
-
-Evaluation:
-
-
-Demand:
-8/10
-
-
-Competition:
-7/10
-
-
-Profit Potential:
-8/10
-
-
-Visual Marketing Potential:
-9/10
-
-
-
-Final Opportunity Score:
-
-8.2 / 10
-
-
-
-Recommendation:
-
-Suitable for market testing.
-
-
-"""
-
-
-    return result
-
-
-
-def main():
-
-    print("=" * 60)
-    print("Market Research Agent V0.1")
-    print("=" * 60)
-
-
-    result = generate_market_analysis()
-
-
     save_output(
-        "output/market/market_overview.md",
-        result["overview"]
-    )
 
+        str(
+            output_dir /
+            "market_report.md"
+        ),
 
-    save_output(
-        "output/market/demand_analysis.md",
-        result["demand"]
-    )
+        md
 
-
-    save_output(
-        "output/market/competitor_gap.md",
-        result["gap"]
-    )
-
-
-    save_output(
-        "output/market/opportunity_score.md",
-        result["opportunity"]
     )
 
 
@@ -229,7 +337,23 @@ def main():
         "✅ Market research generated"
     )
 
+    print(
+        json_path
+    )
 
 
-if __name__ == "__main__":
+
+
+if __name__=="__main__":
+
+    import sys
+
+    if len(sys.argv)>1:
+
+        from .product_context import set_product
+
+        set_product(
+            sys.argv[1]
+        )
+
     main()

@@ -1,0 +1,20 @@
+{
+    "product": "换档盖",
+    "decision": "GO",
+    "score": 80,
+    "dimensions": {
+        "market": 85,
+        "competition": 75,
+        "margin": 80,
+        "content": 85
+    },
+    "risk": [
+        "Trademark check required",
+        "Need supplier validation"
+    ],
+    "reason": [
+        "Existing market demand",
+        "Suitable for ecommerce content",
+        "Good visual demonstration potential"
+    ]
+}

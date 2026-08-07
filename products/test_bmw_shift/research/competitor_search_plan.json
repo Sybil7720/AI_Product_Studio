@@ -1,0 +1,36 @@
+{
+  "product": "test_bmw_shift",
+  "detected_name": "test_bmw_shift",
+  "category": "Auto Accessories > Interior Accessories > Shift Knob Trim & Covers",
+  "search_keywords": {
+    "google": [
+      "test_bmw_shift Auto Accessories > Interior Accessories > Shift Knob Trim & Covers",
+      "test_bmw_shift buy online",
+      "test_bmw_shift review"
+    ],
+    "amazon_us": [
+      "test_bmw_shift",
+      "test_bmw_shift automotive accessories",
+      "test_bmw_shift interior upgrade"
+    ],
+    "amazon_jp": [
+      "test_bmw_shift 車用品",
+      "test_bmw_shift カバー",
+      "test_bmw_shift アクセサリー"
+    ],
+    "ebay": [
+      "test_bmw_shift",
+      "test_bmw_shift replacement",
+      "test_bmw_shift car modification"
+    ],
+    "1688": [
+      "汽车改装",
+      "车内饰升级",
+      "碳纤维汽车配件"
+    ]
+  },
+  "analysis_tags": {
+    "materials": [],
+    "features": []
+  }
+}

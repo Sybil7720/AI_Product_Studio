@@ -1,133 +1,257 @@
+import json
 from pathlib import Path
 
 from .product_context import get_product
 from .utils import save_output
 
 
+
+def load_json(path):
+
+    with open(
+        path,
+        "r",
+        encoding="utf-8"
+    ) as f:
+
+        return json.load(f)
+
+
+
+
 def main():
 
     print("=" * 60)
-    print("Competitor Agent V0.1")
+    print("Competitor Agent V1.5")
     print("=" * 60)
 
 
-    product_name = get_product()
+
+    product = get_product()
+
 
 
     print(
-        f"Analyzing competitors: {product_name}"
+        "Analyzing competitors:",
+        product
     )
 
 
+
+    result_file = (
+
+        Path("products")
+        /
+        product
+        /
+        "competitor"
+        /
+        "search_results.json"
+
+    )
+
+
+    if not result_file.exists():
+
+        raise FileNotFoundError(
+            result_file
+        )
+
+
+
+    competitors = load_json(
+        result_file
+    )
+
+
+
     report = f"""
+
 # Competitor Analysis Report
 
 
-Product:
+## Product
 
-{product_name}
-
-
-
-## Market Overview
-
-
-Category:
-
-Automotive Interior Modification
+{product}
 
 
 
-## Competitor Analysis
+## Competitor Products
 
 
-### Competitor 1
-
-
-Strength:
-
-- Strong brand recognition
-- Large number of reviews
-- Mature listing
-
-
-Weakness:
-
-- Generic design
-- Limited customization
+"""
 
 
 
-### Competitor 2
+    prices = []
 
 
-Strength:
 
-- Low price
-- Many variants
+    for index, item in enumerate(
+        competitors,
+        1
+    ):
 
 
-Weakness:
+        report += f"""
 
-- Weak product presentation
-- Poor visual content
+### Competitor {index}
+
+
+Title:
+
+{item.get('title')}
+
+
+Platform:
+
+{item.get('platform')}
+
+
+Brand:
+
+{item.get('brand')}
+
+
+Price:
+
+{item.get('price')}
+
+
+Rating:
+
+{item.get('rating')}
+
+
+Reviews:
+
+{item.get('reviews')}
+
+
+"""
+
+
+
+        price = item.get(
+            "price",
+            ""
+        )
+
+
+        if "$" in price:
+
+            try:
+
+                prices.append(
+                    float(
+                        price.replace(
+                            "$",
+                            ""
+                        )
+                    )
+                )
+
+            except:
+
+                pass
+
+
+
+
+    if prices:
+
+        avg = round(
+            sum(prices) / len(prices),
+            2
+        )
+
+    else:
+
+        avg = "Unknown"
+
+
+
+    report += f"""
+
+## Market Analysis
+
+
+Average competitor price:
+
+${avg}
 
 
 
 ## Opportunity
 
 
-Recommended differentiation:
+Potential advantages:
 
 
 1. Better product images
 
-2. Installation demonstration
 
-3. Before / After comparison
-
-4. Highlight material quality
+2. More detailed installation guide
 
 
-
-## Content Strategy
-
-
-Suitable formats:
+3. Highlight carbon fiber material
 
 
-- TikTok short video
+4. Provide vehicle compatibility information
 
-- Amazon A+ images
 
-- Installation tutorial
+5. Create before/after transformation content
 
-- Comparison video
+
+
+## Recommended Marketing
+
+
+- Amazon A+ Content
+
+- TikTok installation video
+
+- Google Shopping ads
+
+- Comparison images
 
 
 """
 
 
-    output_path = (
-        f"products/{product_name}/competitor/report.md"
+
+    output = (
+
+        f"products/{product}/competitor/report.md"
+
     )
 
 
     save_output(
-        output_path,
+        output,
         report
     )
 
+
+
+    print()
 
     print(
         "✅ Competitor report generated"
     )
 
+    print(output)
 
-    print(
-        output_path
-    )
+if __name__=="__main__":
 
+    import sys
 
-if __name__ == "__main__":
+    if len(sys.argv)>1:
+
+        from .product_context import set_product
+
+        set_product(
+            sys.argv[1]
+        )
+
     main()

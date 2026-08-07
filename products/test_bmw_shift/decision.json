@@ -1,0 +1,26 @@
+{
+    "product": "test_bmw_shift",
+    "category": "Auto Accessories > Interior Accessories > Shift Knob Trim & Covers",
+    "decision": "TEST",
+    "score": 78,
+    "dimensions": {
+        "market": 70,
+        "competition": 80,
+        "margin": 75,
+        "content": 88
+    },
+    "market_data": {
+        "competitor_count": 0,
+        "average_price": 0
+    },
+    "advantages": [
+        "Clear visual upgrade",
+        "Easy ecommerce demonstration",
+        "Suitable for content marketing"
+    ],
+    "risk": [
+        "Vehicle compatibility required",
+        "Need supplier validation",
+        "Need trademark check"
+    ]
+}

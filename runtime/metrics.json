@@ -1,80 +1,89 @@
 {
     "product_init_agent": {
-        "time": 0.13
+        "time": 0.07
     },
     "research_agent": {
-        "time": 0.09
+        "time": 0.11
     },
     "competitor_agent": {
-        "time": 0.08
-    },
-    "image_analysis_agent": {
-        "time": 0.08
-    },
-    "product_score_agent": {
-        "time": 0.09
-    },
-    "market_research_agent": {
         "time": 0.1
     },
+    "image_analysis_agent": {
+        "time": 0.1
+    },
+    "product_score_agent": {
+        "time": 0.13
+    },
+    "market_research_agent": {
+        "time": 0.12
+    },
     "review_mining_agent": {
-        "time": 0.09
+        "time": 0.11
     },
     "pricing_agent": {
-        "time": 0.09
+        "time": 0.14
     },
     "ads_creative_agent": {
-        "time": 0.08
+        "time": 0.12
     },
     "memory_agent": {
-        "time": 0.09
+        "time": 0.11
     },
     "intelligence_agent": {
-        "time": 0.09
+        "time": 0.15
     },
     "amazon_agent": {
-        "time": 0.09
+        "time": 0.11
     },
     "tiktok_agent": {
-        "time": 0.09
+        "time": 0.12
     },
     "xiaohongshu_agent": {
-        "time": 0.09
+        "time": 0.12
     },
     "listing_optimizer_agent": {
         "time": 0.12
     },
     "image_agent": {
-        "time": 0.11
+        "time": 0.13
     },
     "video_agent": {
-        "time": 0.09
+        "time": 0.11
     },
     "package_agent": {
-        "time": 0.07
+        "time": 0.09
     },
     "export_agent": {
-        "time": 0.07
+        "time": 0.17
     },
     "decision_agent": {
-        "time": 0.07
+        "time": 0.12
     },
     "image_generator_agent": {
-        "time": 0.08
+        "time": 0.15
     },
     "image_api_agent": {
-        "time": 0.25
+        "time": 2.61
     },
     "image_quality_agent": {
-        "time": 0.07
+        "time": 0.08
     },
     "video_generator_agent": {
-        "time": 0.06
+        "time": 0.08
     },
     "video_api_agent": {
-        "time": 149.24
+        "time": 560.44
     },
     "video_quality_agent": {
-        "time": 0.06
+        "time": 0.09
+    },
+    "vision_agent": {
+        "time": 11.14
+    },
+    "product_vision_agent": {
+        "time": 47.09
+    },
+    "global_search_agent": {
+        "time": 0.09
     }
 }

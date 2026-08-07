@@ -1,0 +1,123 @@
+{
+  "product": "test_bmw_shift",
+  "source_image": "products/test_bmw_shift/input/product.jpg",
+  "vision_analysis": {
+    "name_cn": "宝马碳纤维档把装饰壳 / 汽车电子档位手柄保护盖",
+    "name_en": "Carbon Fiber Gear Shift Knob Cover Trim Frame Shell",
+    "name_jp": "カーボン調 ギアシフトノブカバー レバー トリム フレーム",
+    "category": "Automotive > Interior Accessories > Gear Shift Knobs & Trim Covers",
+    "material": [
+      "Carbon Fiber",
+      "ABS Plastic (Carbon Fiber Style)"
+    ],
+    "features": [
+      "Lightweight and high strength",
+      "Scratch-resistant and wear-resistant",
+      "Sporty carbon fiber texture appearance",
+      "Easy snap-on / adhesive installation",
+      "Precision mold designed for original car fit"
+    ],
+    "customer": [
+      "Car owners",
+      "Car modification enthusiasts",
+      "Auto interior customization buyers",
+      "BMW owners"
+    ],
+    "keywords": {
+      "google": [
+        "carbon fiber gear shift knob cover",
+        "bmw carbon gear shift trim",
+        "car gear lever cover shell",
+        "carbon fiber shift knob cap",
+        "interior car modification accessories"
+      ],
+      "amazon_us": [
+        "Carbon Fiber Gear Shift Knob Cover",
+        "Gear Shift Knob Frame Trim",
+        "Car Gear Shift Lever Protector",
+        "Carbon Fiber Interior Trim BMW",
+        "Shift Knob Cover Cap"
+      ],
+      "amazon_jp": [
+        "シフトノブカバー カーボン",
+        "ギアシフト レバー カバー トリム",
+        "カーボン調 シフトノブ ドレスアップ",
+        "車内装 カスタム パーツ",
+        "シフトレバー ガーニッシュ"
+      ],
+      "ebay": [
+        "Carbon Fiber Gear Shift Knob Trim Cover",
+        "Real Carbon Fiber Shift Knob Shell Cap",
+        "Car Interior Modification Shift Knob Trim",
+        "Gear Lever Shell Cover Trim Frame"
+      ],
+      "1688": [
+        "宝马碳纤维档把壳",
+        "汽车碳纤维档位手柄盖",
+        "电子档把装饰贴壳",
+        "汽车改档把罩",
+        "碳纤维档位头保护壳"
+      ]
+    },
+    "source": "products/test_bmw_shift/input/product.jpg"
+  },
+  "product_identity": {
+    "name_cn": "宝马碳纤维档把装饰壳 / 汽车电子档位手柄保护盖",
+    "name_en": "Carbon Fiber Gear Shift Knob Cover Trim Frame Shell",
+    "name_jp": "カーボン調 ギアシフトノブカバー レバー トリム フレーム"
+  },
+  "category": "Automotive > Interior Accessories > Gear Shift Knobs & Trim Covers",
+  "materials": [
+    "Carbon Fiber",
+    "ABS Plastic (Carbon Fiber Style)"
+  ],
+  "features": [
+    "Lightweight and high strength",
+    "Scratch-resistant and wear-resistant",
+    "Sporty carbon fiber texture appearance",
+    "Easy snap-on / adhesive installation",
+    "Precision mold designed for original car fit"
+  ],
+  "customers": [
+    "Car owners",
+    "Car modification enthusiasts",
+    "Auto interior customization buyers",
+    "BMW owners"
+  ],
+  "search_keywords": {
+    "google": [
+      "carbon fiber gear shift knob cover",
+      "bmw carbon gear shift trim",
+      "car gear lever cover shell",
+      "carbon fiber shift knob cap",
+      "interior car modification accessories"
+    ],
+    "amazon_us": [
+      "Carbon Fiber Gear Shift Knob Cover",
+      "Gear Shift Knob Frame Trim",
+      "Car Gear Shift Lever Protector",
+      "Carbon Fiber Interior Trim BMW",
+      "Shift Knob Cover Cap"
+    ],
+    "amazon_jp": [
+      "シフトノブカバー カーボン",
+      "ギアシフト レバー カバー トリム",
+      "カーボン調 シフトノブ ドレスアップ",
+      "車内装 カスタム パーツ",
+      "シフトレバー ガーニッシュ"
+    ],
+    "ebay": [
+      "Carbon Fiber Gear Shift Knob Trim Cover",
+      "Real Carbon Fiber Shift Knob Shell Cap",
+      "Car Interior Modification Shift Knob Trim",
+      "Gear Lever Shell Cover Trim Frame"
+    ],
+    "1688": [
+      "宝马碳纤维档把壳",
+      "汽车碳纤维档位手柄盖",
+      "电子档把装饰贴壳",
+      "汽车改档把罩",
+      "碳纤维档位头保护壳"
+    ]
+  }
+}

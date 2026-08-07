@@ -1,4 +1,8 @@
 import os
+from dotenv import load_dotenv
+
+
+load_dotenv()
 
 
 def get_provider():
@@ -15,16 +19,23 @@ def get_provider():
     )
 
 
-    if provider == "replicate":
+    if provider == "mock":
+
+        from .mock_image import generate_image
+
+        return generate_image
+
+
+    elif provider == "replicate":
 
         from .replicate_image import generate_image
 
         return generate_image
 
 
-    elif provider == "mock":
+    elif provider == "openai":
 
-        from .mock_image import generate_image
+        from .openai_image import generate_image
 
         return generate_image
 

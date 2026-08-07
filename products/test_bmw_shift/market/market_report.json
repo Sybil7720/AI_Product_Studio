@@ -1,0 +1,21 @@
+{
+  "product": "test_bmw_shift",
+  "competitor_count": 0,
+  "price_analysis": {
+    "average": 0,
+    "lowest": 0,
+    "highest": 0
+  },
+  "brands": [],
+  "review_signal": {
+    "total_reviews": 0
+  },
+  "market_opportunity": {
+    "score": 8,
+    "reason": [
+      "Visual upgrade product",
+      "Low installation barrier",
+      "Suitable for ecommerce testing"
+    ]
+  }
+}

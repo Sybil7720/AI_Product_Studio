@@ -1,106 +1,450 @@
+import json
+from pathlib import Path
+
+
 from .utils import (
     load_spec,
     parse_front_matter,
     save_research
 )
 
+
 from .template_engine import (
     load_template,
     render_template
 )
 
+
 from .product_context import get_product
+
+
+
+def load_product_profile(product):
+
+
+    path = (
+
+        Path("products")
+        /
+        product
+        /
+        "vision"
+        /
+        "product_profile.json"
+
+    )
+
+
+    if not path.exists():
+
+        raise FileNotFoundError(
+
+            f"Product profile not found: {path}"
+
+        )
+
+
+    with open(
+
+        path,
+
+        "r",
+
+        encoding="utf-8"
+
+    ) as f:
+
+        return json.load(f)
+
+
+
+
+def save_search_plan(product, data):
+
+
+    output_dir = (
+
+        Path("products")
+        /
+        product
+        /
+        "research"
+
+    )
+
+
+    output_dir.mkdir(
+
+        parents=True,
+
+        exist_ok=True
+
+    )
+
+
+    output = (
+
+        output_dir
+        /
+        "competitor_search_plan.json"
+
+    )
+
+
+    with open(
+
+        output,
+
+        "w",
+
+        encoding="utf-8"
+
+    ) as f:
+
+
+        json.dump(
+
+            data,
+
+            f,
+
+            ensure_ascii=False,
+
+            indent=2
+
+        )
+
+
+    return output
+
+
 
 
 def main():
 
+
     print("=" * 60)
-    print("Research Agent V0.5")
+
+    print("Research Agent V1.0")
+
     print("=" * 60)
 
 
-    # 当前产品
+
     product_name = get_product()
 
 
-    # 读取产品资料
+
+    print(
+        "Current product:",
+        product_name
+    )
+
+
+
+    # 读取 Gemini Vision 产品画像
+
+    profile = load_product_profile(
+
+        product_name
+
+    )
+
+
+
+    identity = profile.get(
+
+        "product_identity",
+
+        {}
+
+    )
+
+
+
+    keywords = profile.get(
+
+        "search_keywords",
+
+        {}
+
+    )
+
+
+
+    category = profile.get(
+
+        "category",
+
+        ""
+
+    )
+
+
+
+    materials = profile.get(
+
+        "materials",
+
+        []
+
+    )
+
+
+
+    features = profile.get(
+
+        "features",
+
+        []
+
+    )
+
+
+
+    # 创建搜索计划
+
+
+    search_plan = {
+
+
+        "product":
+
+        product_name,
+
+
+        "product_identity":
+
+        identity,
+
+
+        "category":
+
+        category,
+
+
+        "materials":
+
+        materials,
+
+
+        "features":
+
+        features,
+
+
+        "search_keywords":
+
+        keywords,
+
+
+        "research_targets":
+
+        [
+
+            "Competitor products",
+
+            "Market price",
+
+            "Customer reviews",
+
+            "Brand analysis",
+
+            "Sales signals",
+
+            "Product images"
+
+        ]
+
+
+    }
+
+
+
+    plan_path = save_search_plan(
+
+        product_name,
+
+        search_plan
+
+    )
+
+
+    print()
+
+    print(
+
+        "✅ Competitor search plan created:"
+
+    )
+
+    print(
+
+        plan_path
+
+    )
+
+
+
+    # 继续生成 research.md
+
+
     content = load_spec()
 
 
-    product, markdown = parse_front_matter(content)
 
+    product, markdown = parse_front_matter(
 
-    # 加载模板
-    template = load_template(
-        "research_template.md"
+        content
+
     )
 
 
-    # 通用分析字段
 
-    product["product_position"] = (
-        f"{product.get('product_name', product_name)} "
-        "是一款面向海外市场的汽车改装产品，"
-        "提升车辆使用体验和视觉效果"
-    )
+    product.update({
 
 
-    product["selling_points"] = (
-        "- 高品质材料\n"
-        "- 简单安装\n"
-        "- 提升外观效果\n"
-        "- 实用性升级"
-    )
+        "product_name":
 
+        identity.get(
 
-    product["main_image"] = (
-        "展示产品安装后的真实使用效果"
-    )
+            "name_en",
 
-
-    product["scene_image"] = (
-        "真实车辆使用场景展示"
-    )
-
-
-    product["detail_image"] = (
-        "突出产品材质和工艺细节"
-    )
-
-
-    product["video_plan"] = (
-        "0-3秒：展示原始状态\n"
-        "3-7秒：展示安装过程\n"
-        "7-10秒：展示升级效果"
-    )
-
-
-    product["keywords"] = (
-        product.get(
-            "product_name",
             product_name
-        )
+
+        ),
+
+
+        "category":
+
+        category,
+
+
+        "keywords":
+
+        ", ".join(
+
+            keywords.get(
+
+                "google",
+
+                []
+
+            )
+
+        ),
+
+
+
+        "product_position":
+
+        f"""
+
+{identity.get('name_en','Product')}
+
+belongs to:
+
+{category}
+
+Target market:
+Automotive modification and interior accessories.
+
+""",
+
+
+        "selling_points":
+
+        "\n".join(
+
+            [
+
+                "- " + x
+
+                for x in features
+
+            ]
+
+        ),
+
+
+        "main_image":
+
+        "Premium product hero image with automotive interior scene",
+
+
+        "scene_image":
+
+        "Real vehicle installation scenario",
+
+
+        "detail_image":
+
+        "Material texture and installation details",
+
+
+        "video_plan":
+
+        """
+
+0-3s:
+Show original vehicle interior
+
+3-7s:
+Installation process
+
+7-10s:
+Final upgraded appearance
+
+"""
+
+    })
+
+
+
+    template = load_template(
+
+        "research_template.md"
+
     )
 
 
-    # 生成报告
 
     report = render_template(
+
         template,
+
         product
+
     )
+
 
 
     path = save_research(
+
         product_name,
+
         report
+
     )
 
 
-    print("✅ Template rendered:")
-    print(path)
+    print()
+
+    print(
+
+        "✅ Research report generated:"
+
+    )
+
+    print(
+
+        path
+
+    )
+
 
 
 
 if __name__ == "__main__":
+
     main()

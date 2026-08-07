@@ -1,20 +1,26 @@
 {
     "product": "bmw_gear_shift_cover",
+    "category": "Automotive Interior Accessories / Gear Shift Knob Covers",
     "decision": "GO",
-    "score": 80,
+    "score": 82,
     "dimensions": {
         "market": 85,
-        "competition": 75,
-        "margin": 80,
-        "content": 85
+        "competition": 80,
+        "margin": 75,
+        "content": 88
     },
-    "risk": [
-        "Trademark check required",
-        "Need supplier validation"
+    "market_data": {
+        "competitor_count": 6,
+        "average_price": 24.99
+    },
+    "advantages": [
+        "Clear visual upgrade",
+        "Easy ecommerce demonstration",
+        "Suitable for content marketing"
     ],
-    "reason": [
-        "Existing market demand",
-        "Suitable for ecommerce content",
-        "Good visual demonstration potential"
+    "risk": [
+        "Vehicle compatibility required",
+        "Need supplier validation",
+        "Need trademark check"
     ]
 }

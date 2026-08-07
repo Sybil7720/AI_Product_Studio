@@ -3,15 +3,15 @@
     "images": [
         {
             "name": "main_image",
-            "status": "success"
+            "status": "failed"
         },
         {
             "name": "detail_material",
-            "status": "success"
+            "status": "failed"
         },
         {
             "name": "installation_scene",
-            "status": "success"
+            "status": "failed"
         }
     ]
 }

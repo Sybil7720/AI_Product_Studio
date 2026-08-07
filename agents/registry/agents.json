@@ -27,6 +27,30 @@
   },
 
 
+"global_search_agent": {
+
+    "version": "0.1",
+
+    "order": 65,
+
+    "purpose":
+    "Generate global competitor search strategy",
+
+    "input":
+    [
+        "product_profile.json"
+    ],
+
+    "output":
+    [
+        "research/competitor_search_plan.json"
+    ],
+
+    "status":
+    "stable"
+
+},
+
   "competitor_agent": {
     "version": "0.1",
     "order": 30,
@@ -54,6 +78,18 @@
     "status": "stable"
   },
 
+  "vision_agent": {
+    "version": "0.1",
+    "order": 45,
+    "purpose": "Analyze product images using vision AI",
+    "input": [
+      "product images"
+    ],
+    "output": [
+     "vision_analysis.json"
+    ],
+    "status": "stable"
+  },
 
   "product_score_agent": {
     "version": "0.1",
@@ -141,6 +177,30 @@
       "intelligence/strategy.json"
     ],
     "status": "stable"
+  },
+
+  "product_vision_agent": {
+
+    "version": "0.1",
+
+    "order": 95,
+
+    "purpose":
+    "Understand product visual and commercial attributes",
+
+    "input":
+    [
+        "product images",
+        "product information"
+    ],
+
+    "output":
+    [
+        "vision/product_profile.json"
+    ],
+
+    "status":
+    "stable"
   },
 
 

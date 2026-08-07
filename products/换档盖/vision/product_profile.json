@@ -1,0 +1,35 @@
+{
+  "vision_analysis": {
+    "object": "Unknown product",
+    "material": [
+      "Synthetic material"
+    ],
+    "color": "Black",
+    "style": "Product photography",
+    "confidence": 0.5
+  },
+  "product": "换档盖",
+  "category": "Automotive Accessories",
+  "material": [
+    "ABS",
+    "Carbon Fiber Texture"
+  ],
+  "visual_features": [
+    "Premium texture",
+    "Sport style",
+    "Interior decoration"
+  ],
+  "customer": [
+    "Car owners",
+    "Modification enthusiasts"
+  ],
+  "selling_points": [
+    "Easy installation",
+    "Affordable upgrade",
+    "Improves interior appearance"
+  ],
+  "content_direction": {
+    "image": "Luxury automotive product photography",
+    "video": "Before and after car interior transformation"
+  }
+}

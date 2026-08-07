@@ -1,0 +1,24 @@
+{
+  "product": "bmw_gear_shift_cover",
+  "competitor_count": 6,
+  "price_analysis": {
+    "average": 24.99,
+    "lowest": 19.99,
+    "highest": 29.99
+  },
+  "brands": [
+    "Aftermarket",
+    "Generic"
+  ],
+  "review_signal": {
+    "total_reviews": 1452
+  },
+  "market_opportunity": {
+    "score": 8,
+    "reason": [
+      "Visual upgrade product",
+      "Low installation barrier",
+      "Suitable for ecommerce testing"
+    ]
+  }
+}
