@@ -10,6 +10,9 @@ import streamlit as st
 from agents.design_template_agent import learn_template, load_template_records
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
+from agents.reference_query_agent import generate_queries
+from agents.reference_ranker_agent import rank_references
+from agents.reference_search_agent import search_references
 from agents.registry_loader import load_agents
 from agents.task_manager import create_task, finish_task
 
@@ -467,11 +470,117 @@ def render_design_studio():
         show_design_template(record)
 
 
+def show_reference_cards(references):
+    if not references:
+        st.info("No references in this category yet.")
+        return
+    for reference in references:
+        with st.container(border=True):
+            st.subheader(reference.get("title") or "Untitled reference")
+            with st.container(horizontal=True):
+                st.metric("Platform", reference.get("platform") or "-", border=True)
+                st.metric("Match", reference.get("match_type") or "-", border=True)
+                st.metric("Rank score", reference.get("rank_score", "-"), border=True)
+                price = reference.get("price")
+                currency = reference.get("currency") or ""
+                st.metric("Price", f"{price} {currency}" if price is not None else "-", border=True)
+            st.write("**Brand:**", reference.get("brand") or "-")
+            st.write("**Rating:**", reference.get("rating") if reference.get("rating") is not None else "-")
+            st.write("**Reviews:**", reference.get("reviews") if reference.get("reviews") is not None else "-")
+            if reference.get("thumbnail_url"):
+                st.write("**Thumbnail:**", reference["thumbnail_url"])
+            if reference.get("image_url"):
+                st.write("**Image URL:**", reference["image_url"])
+            if reference.get("url"):
+                st.link_button("Open source", reference["url"])
+
+
+def render_references_workspace(product):
+    base = PRODUCT_ROOT / product
+    profile = load_json(base / "vision" / "product_profile.json")
+    identity = profile.get("product_identity", {})
+    reference_dir = base / "references"
+
+    st.title("🔎 References")
+    st.caption("Deterministic query, mock search, and ranking foundation")
+
+    with st.container(border=True):
+        st.subheader(identity.get("name_en") or product)
+        st.write("**中文：**", identity.get("name_cn") or "-")
+        st.write("**English:**", identity.get("name_en") or "-")
+        st.write("**日本語：**", identity.get("name_jp") or "-")
+        st.caption(profile.get("category") or "Category unavailable")
+        if st.button(
+            "Build Reference Library",
+            type="primary",
+            width="stretch",
+            disabled=not bool(profile),
+            key=f"build_references_{product}",
+        ):
+            try:
+                with st.spinner("Building multilingual queries…"):
+                    generate_queries(product)
+                with st.spinner("Searching mock reference sources…"):
+                    search_references(product)
+                with st.spinner("Ranking references…"):
+                    rank_references(product)
+            except Exception as exc:
+                st.error(f"Reference Library failed: {exc}")
+            else:
+                st.success("Reference Library is ready.")
+
+    queries_data = load_json(reference_dir / "search_queries.json")
+    references_data = load_json(reference_dir / "references.json")
+    ranked_data = load_json(reference_dir / "ranked.json")
+
+    if not queries_data:
+        st.info("Build the Reference Library to create queries and ranked mock results.")
+        return
+
+    st.subheader("Search queries")
+    query_groups = queries_data.get("queries", {})
+    for key, label in (
+        ("same_product", "Same product"),
+        ("similar_product", "Similar product"),
+        ("design_reference", "Design reference"),
+        ("amazon_us", "Amazon US"),
+        ("amazon_jp", "Amazon JP"),
+        ("google", "Google"),
+        ("ebay", "eBay"),
+        ("1688", "1688"),
+    ):
+        with st.expander(label):
+            values = query_groups.get(key, [])
+            if values:
+                for value in values:
+                    st.markdown(f"- {value}")
+            else:
+                st.write("No queries")
+
+    st.subheader("Ranked reference library")
+    same_tab, similar_tab, design_tab, premium_tab = st.tabs(
+        ["Same Product", "Similar", "Design References", "Premium"]
+    )
+    with same_tab:
+        show_reference_cards(ranked_data.get("same", []))
+    with similar_tab:
+        show_reference_cards(ranked_data.get("similar", []))
+    with design_tab:
+        show_reference_cards(ranked_data.get("design", []))
+    with premium_tab:
+        show_reference_cards(ranked_data.get("premium", []))
+
+    with st.expander("View references.json"):
+        st.json(references_data)
+    with st.expander("View ranked.json"):
+        st.json(ranked_data)
+
+
 # Sidebar: persistent product workflow entry points.
 st.sidebar.title("AI Product Studio")
 workspace = st.sidebar.segmented_control(
     "Workspace",
-    ["Product Studio", "Design Studio"],
+    ["Product Studio", "References", "Design Studio"],
     default="Product Studio",
     key="workspace",
 )
@@ -479,6 +588,25 @@ st.sidebar.caption("Research → decision → production")
 
 if workspace == "Design Studio":
     render_design_studio()
+    st.stop()
+
+if workspace == "References":
+    reference_products = get_products()
+    if not reference_products:
+        st.sidebar.info("Create a product before building references.")
+        st.stop()
+    selected_reference_product = st.session_state.get("selected_product")
+    if selected_reference_product not in reference_products:
+        selected_reference_product = reference_products[0]
+    if st.session_state.get("reference_product_selector") not in reference_products:
+        st.session_state["reference_product_selector"] = selected_reference_product
+    reference_product = st.sidebar.selectbox(
+        "Reference product",
+        reference_products,
+        key="reference_product_selector",
+    )
+    st.session_state["selected_product"] = reference_product
+    render_references_workspace(reference_product)
     st.stop()
 
 st.sidebar.divider()
