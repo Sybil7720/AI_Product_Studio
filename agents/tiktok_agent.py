@@ -3,7 +3,7 @@ from .utils import (
     save_output
 )
 
-from .product_context import get_product
+from .product_context import get_product, set_product
 
 
 
@@ -133,29 +133,30 @@ def main():
     print("=" * 60)
 
 
+    product = get_product()
     content = generate_tiktok_content()
 
 
     save_output(
-        "output/platform/tiktok/hooks.md",
+        f"products/{product}/output/platform/tiktok/hooks.md",
         content["hooks"]
     )
 
 
     save_output(
-        "output/platform/tiktok/script.md",
+        f"products/{product}/output/platform/tiktok/script.md",
         content["script"]
     )
 
 
     save_output(
-        "output/platform/tiktok/caption.md",
+        f"products/{product}/output/platform/tiktok/caption.md",
         content["caption"]
     )
 
 
     save_output(
-        "output/platform/tiktok/hashtags.md",
+        f"products/{product}/output/platform/tiktok/hashtags.md",
         content["hashtags"]
     )
 
@@ -167,4 +168,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

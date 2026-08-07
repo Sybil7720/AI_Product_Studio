@@ -13,6 +13,21 @@
   },
 
 
+  "product_vision_agent": {
+    "version": "0.1",
+    "order": 15,
+    "purpose": "Understand product visual and commercial attributes",
+    "input": [
+      "product images",
+      "product information"
+    ],
+    "output": [
+      "vision/product_profile.json"
+    ],
+    "status": "stable"
+  },
+
+
   "research_agent": {
     "version": "0.5",
     "order": 20,
@@ -50,6 +65,19 @@
     "stable"
 
 },
+
+  "search_agent": {
+    "version": "1.0",
+    "order": 25,
+    "purpose": "Execute competitor search plan",
+    "input": [
+      "research/competitor_search_plan.json"
+    ],
+    "output": [
+      "competitor/search_results.json"
+    ],
+    "status": "stable"
+  },
 
   "competitor_agent": {
     "version": "0.1",
@@ -178,31 +206,6 @@
     ],
     "status": "stable"
   },
-
-  "product_vision_agent": {
-
-    "version": "0.1",
-
-    "order": 95,
-
-    "purpose":
-    "Understand product visual and commercial attributes",
-
-    "input":
-    [
-        "product images",
-        "product information"
-    ],
-
-    "output":
-    [
-        "vision/product_profile.json"
-    ],
-
-    "status":
-    "stable"
-  },
-
 
   "ads_creative_agent": {
     "version": "0.1",

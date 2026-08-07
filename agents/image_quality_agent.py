@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from .product_context import get_product, set_product
 
 
 def check_image(
@@ -110,9 +111,7 @@ def main():
 
 
 
-    product = (
-        "bmw_gear_shift_cover"
-    )
+    product = get_product()
 
 
     results = analyze_images(
@@ -195,5 +194,7 @@ def main():
 
 
 if __name__ == "__main__":
-
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

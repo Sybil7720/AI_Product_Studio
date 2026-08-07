@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from .product_context import get_product, set_product
 
 
 
@@ -165,11 +166,7 @@ def main():
 
 
 
-    report = check_video_quality(
-
-        "bmw_gear_shift_cover"
-
-    )
+    report = check_video_quality(get_product())
 
 
     print()
@@ -187,5 +184,7 @@ def main():
 
 
 if __name__ == "__main__":
-
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

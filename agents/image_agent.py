@@ -1,35 +1,10 @@
 import json
 from pathlib import Path
+from .product_context import get_product, set_product
 
 from .utils import (
-    load_spec,
     load_product_file
 )
-
-
-def extract_product_name(spec):
-
-    if not spec:
-        return "unknown_product"
-
-
-    for line in spec.splitlines():
-
-        if line.startswith("product_name:"):
-
-            name = (
-                line.split(":")[1]
-                .strip()
-                .lower()
-            )
-
-
-            if "bmw" in name:
-
-                return "bmw_gear_shift_cover"
-
-
-    return "unknown_product"
 
 
 
@@ -258,12 +233,7 @@ def main():
 
 
 
-    spec = load_spec()
-
-
-    product = extract_product_name(
-        spec
-    )
+    product = get_product()
 
 
     print(
@@ -297,4 +267,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

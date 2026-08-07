@@ -3,7 +3,7 @@ from .utils import (
     save_output
 )
 
-from .product_context import get_product
+from .product_context import get_product, set_product
 
 
 def generate_amazon_content():
@@ -100,29 +100,30 @@ def main():
     print("=" * 60)
 
 
+    product = get_product()
     content = generate_amazon_content()
 
 
     save_output(
-        "output/platform/amazon/title.md",
+        f"products/{product}/output/platform/amazon/title.md",
         content["title"]
     )
 
 
     save_output(
-        "output/platform/amazon/bullet_points.md",
+        f"products/{product}/output/platform/amazon/bullet_points.md",
         content["bullet_points"]
     )
 
 
     save_output(
-        "output/platform/amazon/description.md",
+        f"products/{product}/output/platform/amazon/description.md",
         content["description"]
     )
 
 
     save_output(
-        "output/platform/amazon/keywords.md",
+        f"products/{product}/output/platform/amazon/keywords.md",
         content["keywords"]
     )
 
@@ -133,4 +134,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

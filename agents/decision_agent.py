@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from .product_context import get_product, set_product
 
 
 
@@ -455,10 +456,12 @@ ${avg_price}
 
 
 
+def main():
+    analyze(get_product())
+
+
 if __name__ == "__main__":
-
     import sys
-
-    analyze(
-        sys.argv[1]
-    )
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
+    main()

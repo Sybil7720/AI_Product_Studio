@@ -3,7 +3,7 @@ from .utils import (
     save_output
 )
 
-from .product_context import get_product
+from .product_context import get_product, set_product
 
 
 
@@ -188,23 +188,24 @@ def main():
     print("=" * 60)
 
 
+    product = get_product()
     content = analyze_listing()
 
 
     save_output(
-        "output/optimization/listing_review.md",
+        f"products/{product}/output/optimization/listing_review.md",
         content["review"]
     )
 
 
     save_output(
-        "output/optimization/improvement.md",
+        f"products/{product}/output/optimization/improvement.md",
         content["improvement"]
     )
 
 
     save_output(
-        "output/optimization/conversion_strategy.md",
+        f"products/{product}/output/optimization/conversion_strategy.md",
         content["strategy"]
     )
 
@@ -216,4 +217,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

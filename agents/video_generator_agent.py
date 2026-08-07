@@ -1,13 +1,18 @@
 import json
 from pathlib import Path
+from .product_context import get_product, set_product
 
 
 
 def create_video_tasks(product):
 
 
-    source = Path(
-        "output/video/ai_video_prompt.md"
+    source = (
+        Path("products")
+        / product
+        / "output"
+        / "video"
+        / "ai_video_prompt.md"
     )
 
 
@@ -104,9 +109,7 @@ def main():
 
 
 
-    path = create_video_tasks(
-        "bmw_gear_shift_cover"
-    )
+    path = create_video_tasks(get_product())
 
 
     print(
@@ -121,5 +124,7 @@ def main():
 
 
 if __name__ == "__main__":
-
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

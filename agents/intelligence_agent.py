@@ -1,46 +1,10 @@
 import json
-import re
 from pathlib import Path
+from .product_context import get_product, set_product
 
 from .utils import (
-    load_spec,
     load_product_file
 )
-
-
-
-def extract_product_name(spec):
-
-    """
-    Extract product folder name
-    from spec.md
-    """
-
-    if not spec:
-
-        return "unknown_product"
-
-
-    match = re.search(
-        r"product_name:\s*(.+)",
-        spec
-    )
-
-
-    if match:
-
-        name = (
-            match.group(1)
-            .strip()
-            .lower()
-        )
-
-        if "bmw" in name:
-
-            return "bmw_gear_shift_cover"
-
-
-    return "unknown_product"
 
 
 
@@ -294,13 +258,7 @@ def main():
 
 
 
-    spec = load_spec()
-
-
-
-    product = extract_product_name(
-        spec
-    )
+    product = get_product()
 
 
 
@@ -339,5 +297,7 @@ def main():
 
 
 if __name__ == "__main__":
-
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

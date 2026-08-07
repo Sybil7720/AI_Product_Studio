@@ -3,7 +3,7 @@ from .utils import (
     save_output
 )
 
-from .product_context import get_product
+from .product_context import get_product, set_product
 
 
 
@@ -129,29 +129,30 @@ def main():
     print("=" * 60)
 
 
+    product = get_product()
     content = generate_xhs_content()
 
 
     save_output(
-        "output/platform/xiaohongshu/title.md",
+        f"products/{product}/output/platform/xiaohongshu/title.md",
         content["title"]
     )
 
 
     save_output(
-        "output/platform/xiaohongshu/note.md",
+        f"products/{product}/output/platform/xiaohongshu/note.md",
         content["note"]
     )
 
 
     save_output(
-        "output/platform/xiaohongshu/hashtags.md",
+        f"products/{product}/output/platform/xiaohongshu/hashtags.md",
         content["hashtags"]
     )
 
 
     save_output(
-        "output/platform/xiaohongshu/comments.md",
+        f"products/{product}/output/platform/xiaohongshu/comments.md",
         content["comments"]
     )
 
@@ -162,4 +163,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

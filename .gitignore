@@ -24,6 +24,13 @@ venv/
 # =========================
 .env
 .env.*
+!.env.example
+!**/.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+*.p12
+*.pfx
 
 # =========================
 # Build / Output
@@ -31,6 +38,17 @@ venv/
 output/
 dist/
 build/
+release/
+
+# Runtime state and task records
+runtime/*.json
+tasks/running/
+tasks/completed/
+tasks/failed/
+
+# Product directories are created and populated at runtime.
+# Existing tracked sample products remain tracked.
+products/*/
 
 # =========================
 # Logs
@@ -41,7 +59,9 @@ build/
 # Temporary files
 # =========================
 *.tmp
-*.bak# macOS
+*.bak
+
+# macOS
 .DS_Store
 
 # Python

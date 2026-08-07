@@ -1,6 +1,7 @@
 import json
 
 from pathlib import Path
+from .product_context import get_product, set_product
 
 from .utils import (
     load_spec,
@@ -231,9 +232,7 @@ def main():
 
 
 
-    product_name = (
-        "bmw_gear_shift_cover"
-    )
+    product_name = get_product()
 
 
     if not check_image_quality(
@@ -277,19 +276,19 @@ def main():
 
 
     save_output(
-         "output/video/video_strategy.md",
+         f"products/{product_name}/output/video/video_strategy.md",
          video["strategy"]
     )
 
 
     save_output(
-         "output/video/storyboard.md",
+         f"products/{product_name}/output/video/storyboard.md",
          video["storyboard"]
     )
 
 
     save_output(
-         "output/video/ai_video_prompt.md",
+         f"products/{product_name}/output/video/ai_video_prompt.md",
          video["ai_prompt"]
     )
 
@@ -302,5 +301,7 @@ def main():
 
 
 if __name__ == "__main__":
-
+     import sys
+     if len(sys.argv) > 1:
+         set_product(sys.argv[1])
      main()

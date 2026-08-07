@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from .product_context import get_product
+from .product_context import get_product, set_product
 from .utils import save_output
 
 
@@ -157,4 +157,7 @@ Create:
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

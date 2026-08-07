@@ -3,7 +3,7 @@ from .utils import (
     save_output
 )
 
-from .product_context import get_product
+from .product_context import get_product, set_product
 
 
 
@@ -291,30 +291,31 @@ def main():
 
 
 
+    product = get_product()
     result = generate_ads_strategy()
 
 
 
     save_output(
-        "output/ads/hooks.md",
+        f"products/{product}/output/ads/hooks.md",
         result["hooks"]
     )
 
 
     save_output(
-        "output/ads/tiktok_ads.md",
+        f"products/{product}/output/ads/tiktok_ads.md",
         result["tiktok"]
     )
 
 
     save_output(
-        "output/ads/amazon_ads.md",
+        f"products/{product}/output/ads/amazon_ads.md",
         result["amazon"]
     )
 
 
     save_output(
-        "output/ads/creative_angles.md",
+        f"products/{product}/output/ads/creative_angles.md",
         result["angles"]
     )
 
@@ -327,4 +328,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

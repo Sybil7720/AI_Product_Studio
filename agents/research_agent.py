@@ -15,7 +15,7 @@ from .template_engine import (
 )
 
 
-from .product_context import get_product
+from .product_context import get_product, set_product
 
 
 
@@ -446,5 +446,7 @@ Final upgraded appearance
 
 
 if __name__ == "__main__":
-
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

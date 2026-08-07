@@ -1,105 +1,32 @@
 import subprocess
 import sys
-from pathlib import Path
 
-from .task_manager import (
-    update_task,
-    finish_task
-)
+from .task_manager import finish_task, update_task
 
 
-
-def run_pipeline(
-    product,
-    task_id
-):
-
-
+def run_pipeline(product, task_id):
     try:
-
-
         update_task(
-
             task_id,
-
-            {
-                "status":"running",
-                "message":
-                "Pipeline started"
-            }
-
+            {"status": "running", "message": "Pipeline started"},
         )
-
-
         subprocess.run(
-
-            [
-
-                sys.executable,
-
-                "-m",
-
-                "agents.pipeline",
-
-                product
-
-            ],
-
-            check=True
-
+            [sys.executable, "-m", "agents.pipeline", product, task_id],
+            check=True,
         )
+        finish_task(task_id, success=True)
+    except Exception as exc:
+        finish_task(task_id, success=False, error=str(exc))
 
 
-        update_task(
+def main():
+    if len(sys.argv) != 3:
+        print("Usage: python -m agents.pipeline_worker product_name task_id")
+        return 1
 
-            task_id,
-
-            {
-
-                "status":
-                "completed",
-
-                "progress":
-                100
-
-            }
-
-        )
+    run_pipeline(sys.argv[1], sys.argv[2])
+    return 0
 
 
-        finish_task(
-
-            task_id,
-
-            True
-
-        )
-
-
-    except Exception as e:
-
-
-        update_task(
-
-            task_id,
-
-            {
-
-                "status":
-                "failed",
-
-                "error":
-                str(e)
-
-            }
-
-        )
-
-
-        finish_task(
-
-            task_id,
-
-            False
-
-        )
+if __name__ == "__main__":
+    raise SystemExit(main())

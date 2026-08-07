@@ -1,7 +1,7 @@
 from pathlib import Path
 import yaml
 
-from .product_context import get_product
+from .product_context import get_product, set_product
 from .utils import load_spec, parse_front_matter, save_output
 
 
@@ -156,4 +156,7 @@ Consider improving product positioning.
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()

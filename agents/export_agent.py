@@ -1,7 +1,7 @@
 from pathlib import Path
 import shutil
 
-from .product_context import get_product
+from .product_context import get_product, set_product
 
 
 def main():
@@ -109,13 +109,6 @@ def main():
             )
 
 
-            # 如果文件不存在，尝试 output
-
-            if not source_file.exists():
-
-                source_file = Path(file)
-
-
             if source_file.exists():
 
                 shutil.copy(
@@ -188,4 +181,7 @@ Contents:
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
     main()
