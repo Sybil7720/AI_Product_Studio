@@ -1,1085 +1,543 @@
-import streamlit as st
-from pathlib import Path
 import json
 import subprocess
 import sys
 import time
+from datetime import datetime
+from pathlib import Path
 
-from agents.product_creator import create_product
+import streamlit as st
+
 from agents.pipeline_modes import select_agents
+from agents.product_creator import create_product
 from agents.registry_loader import load_agents
-from agents.task_manager import create_task, finish_task, load_task
-
-
-# ==========================================
-# Config
-# ==========================================
+from agents.task_manager import create_task, finish_task
 
 
 st.set_page_config(
-
     page_title="AI Product Studio",
-
     page_icon="🚀",
-
-    layout="wide"
-
+    layout="wide",
 )
 
-
-
-PRODUCT_ROOT = Path(
-    "products"
-)
-
-
-TASK_ROOT = Path(
-    "tasks"
-)
-
-
-
-# ==========================================
-# Utils
-# ==========================================
+PRODUCT_ROOT = Path("products")
+TASK_ROOT = Path("tasks")
+PROJECT_ROOT = Path(__file__).resolve().parent
+RUNNING_STATUS = "running"
+FINISHED_STATUSES = {"completed", "completed_with_errors"}
 
 
 def load_json(path):
-
     if not path.exists():
-
         return {}
-
     try:
-
-        return json.loads(
-
-            path.read_text(
-                encoding="utf-8"
-            )
-
-        )
-
-    except:
-
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
         return {}
 
 
-
-
-
-def load_text(path):
-
+def load_text(path, default="No data yet."):
     if not path.exists():
-
-        return "No data"
-
-    return path.read_text(
-        encoding="utf-8"
-    )
-
+        return default
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return default
 
 
+def first_text(paths, default="No data yet."):
+    for path in paths:
+        if path.exists():
+            return load_text(path, default)
+    return default
 
 
 def get_products():
-
-
     if not PRODUCT_ROOT.exists():
-
         return []
-
-
-    return sorted(
-
-        [
-
-            x.name
-
-            for x in PRODUCT_ROOT.iterdir()
-
-            if x.is_dir()
-
-        ]
-
-    )
-
-
-
+    return sorted(path.name for path in PRODUCT_ROOT.iterdir() if path.is_dir())
 
 
 def normalize_task(task):
-
-
     if not task:
-
         return {}
-
-
     if task.get("schema_version") == "1.7":
-
         return task
 
+    raw_agents = task.get("agents", [])
+    if isinstance(raw_agents, dict):
+        raw_agents = [
+            {"name": name, **(value if isinstance(value, dict) else {})}
+            for name, value in raw_agents.items()
+        ]
 
-    normalized = {
-
+    return {
         "schema_version": "legacy",
-
         "task_id": task.get("task_id"),
-
         "product": task.get("product"),
-
         "mode": task.get("mode", "full"),
-
         "status": task.get("status", "unknown"),
-
         "progress": task.get("progress", 0),
-
         "current_agent": task.get("current_agent"),
-
         "created_at": task.get("created", task.get("start_time")),
-
         "started_at": task.get("start_time", task.get("created")),
-
         "ended_at": task.get("end_time"),
-
         "message": task.get("message"),
-
         "error": task.get("error"),
-
-        "agents": []
-
+        "agents": [
+            {
+                "name": agent.get("name"),
+                "status": agent.get("status", "waiting"),
+                "duration": agent.get("duration", agent.get("time")),
+                "error": agent.get("error"),
+            }
+            for agent in raw_agents
+            if isinstance(agent, dict)
+        ],
     }
 
 
-    for agent in task.get("agents", []):
-
-        normalized["agents"].append(
-
-            {
-
-                "name": agent.get("name"),
-
-                "status": agent.get("status", "waiting"),
-
-                "duration": agent.get("duration"),
-
-                "error": agent.get("error")
-
-            }
-
-        )
-
-
-    return normalized
-
-
-
-
-def get_latest_task(product=None):
-
-
+def get_tasks(product=None, mode=None):
     if not TASK_ROOT.exists():
+        return []
 
-        return {}
-
-
-
-    tasks = list(TASK_ROOT.rglob("*.json"))
-
-
-    if not tasks:
-
-        return {}
-
-
-
-    matching_tasks = []
-
-
-    for path in tasks:
-
+    tasks = []
+    for path in TASK_ROOT.rglob("*.json"):
         task = normalize_task(load_json(path))
+        if not task:
+            continue
+        if product is not None and task.get("product") != product:
+            continue
+        if mode is not None and task.get("mode", "full") != mode:
+            continue
+        task = dict(task)
+        task["_mtime"] = path.stat().st_mtime
+        tasks.append(task)
+    return sorted(tasks, key=lambda item: item["_mtime"], reverse=True)
 
-        if task and (product is None or task.get("product") == product):
 
-            matching_tasks.append((path, task))
-
-
-    if not matching_tasks:
-
-        return {}
+def latest_task(product, mode=None):
+    tasks = get_tasks(product, mode)
+    return tasks[0] if tasks else {}
 
 
-    latest_path, latest_task = max(
-
-        matching_tasks,
-
-        key=lambda item:item[0].stat().st_mtime
-
+def running_task(product, mode):
+    return next(
+        (
+            task
+            for task in get_tasks(product, mode)
+            if task.get("status") == RUNNING_STATUS
+        ),
+        {},
     )
 
 
-    return latest_task
-
-
-
-
-
-# ==========================================
-# Sidebar
-# ==========================================
-
-
-st.sidebar.title(
-    "🚀 AI Product Studio"
-)
-
-
-
-st.sidebar.divider()
-
-
-
-st.sidebar.subheader(
-    "➕ New Product"
-)
-
-
-with st.sidebar.form("new_product_form"):
-
-    uploaded_file = st.file_uploader(
-        "Upload product image",
-        type=["jpg", "jpeg", "png", "webp"]
-    )
-
-    new_product_name = st.text_input(
-        "Product name (optional)"
-    )
-
-    analysis_mode = st.segmented_control(
-        "Analysis mode",
-        ["Research", "Full"],
-        default="Research"
-    )
-
-    start_analysis = st.form_submit_button(
-        "🚀 Start AI Analysis"
+def completed_research_task(product):
+    return next(
+        (
+            task
+            for task in get_tasks(product, "research")
+            if task.get("status") in FINISHED_STATUSES
+        ),
+        {},
     )
 
 
-if start_analysis:
+def start_pipeline_task(product, mode):
+    existing = running_task(product, mode)
+    if existing:
+        return existing.get("task_id"), False, "A task in this mode is already running."
 
-    if uploaded_file is None:
-
-        st.sidebar.error("Please upload a product image")
-
-    else:
-
-        new_product = create_product(
-            uploaded_file,
-            new_product_name or None
+    task_agents = select_agents(load_agents(), mode)
+    task_id = create_task(product, task_agents, mode=mode)
+    try:
+        subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "agents.pipeline_worker",
+                product,
+                task_id,
+            ],
+            cwd=PROJECT_ROOT,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
+    except Exception as exc:
+        finish_task(task_id, success=False, error=str(exc))
+        return task_id, False, f"Could not start pipeline: {exc}"
+    return task_id, True, None
 
-        mode = analysis_mode.lower()
-        task_agents = select_agents(load_agents(), mode)
 
-        task_id = create_task(
-            new_product,
-            task_agents,
-            mode=mode
+def parse_time(value):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def task_duration(task):
+    start = parse_time(task.get("started_at") or task.get("created_at"))
+    end = parse_time(task.get("ended_at"))
+    if not start:
+        return "-"
+    seconds = max(0, int(((end or datetime.now()) - start).total_seconds()))
+    minutes, seconds = divmod(seconds, 60)
+    return f"{minutes}m {seconds}s" if minutes else f"{seconds}s"
+
+
+def show_status(status, error=None):
+    if status == "completed":
+        st.success("Completed successfully")
+    elif status == "completed_with_errors":
+        st.warning("Completed with Agent errors")
+    elif status == "failed":
+        st.error(f"Failed: {error or 'Unknown error'}")
+    elif status == "running":
+        st.info("Pipeline is running in the background")
+
+
+def show_task_monitor(task):
+    if not task:
+        st.info("No task exists for this product yet.")
+        return
+
+    status = task.get("status", "unknown")
+    progress = task.get("progress", 0) or 0
+    show_status(status, task.get("error"))
+    st.progress(min(max(progress, 0), 100) / 100)
+
+    with st.container(horizontal=True):
+        st.metric("Task ID", task.get("task_id", "-"), border=True)
+        st.metric("Mode", task.get("mode", "full"), border=True)
+        st.metric("Status", status, border=True)
+        st.metric("Progress", f"{progress}%", border=True)
+        st.metric("Current Agent", task.get("current_agent") or "-", border=True)
+        st.metric("Duration", task_duration(task), border=True)
+
+    rows = []
+    for agent in task.get("agents", []):
+        rows.append(
+            {
+                "Agent": agent.get("name", "-"),
+                "Status": agent.get("status", "waiting"),
+                "Duration (s)": agent.get("duration"),
+                "Error": agent.get("error") or "",
+            }
         )
+    if rows:
+        st.dataframe(rows, hide_index=True, width="stretch")
 
-        try:
 
-            subprocess.Popen(
-                [
-                    sys.executable,
-                    "-m",
-                    "agents.pipeline_worker",
-                    new_product,
-                    task_id
-                ],
-                cwd=Path(__file__).resolve().parent,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True
+def product_image(base):
+    preferred = base / "input" / "product.jpg"
+    if preferred.exists():
+        return preferred
+    images = sorted((base / "images").glob("*")) if (base / "images").exists() else []
+    return images[0] if images else None
+
+
+def show_research_results(base, profile, decision):
+    market = load_json(base / "market" / "market_report.json")
+    competitors = load_json(base / "competitor" / "search_results.json")
+    identity = profile.get("product_identity", {})
+
+    overview_left, overview_right = st.columns([1, 2], vertical_alignment="top")
+    with overview_left:
+        image = product_image(base)
+        if image:
+            st.image(image, width="stretch")
+        else:
+            st.info("No product image found.")
+    with overview_right:
+        st.markdown(f"**中文：** {identity.get('name_cn', '-')}")
+        st.markdown(f"**English:** {identity.get('name_en', '-')}")
+        st.markdown(f"**日本語：** {identity.get('name_jp', '-')}")
+        st.markdown(f"**Category:** {profile.get('category', '-')}")
+
+    price = market.get("price_analysis", {})
+    with st.container(horizontal=True):
+        st.metric("Market opportunity", market.get("market_opportunity", {}).get("score", "-"), border=True)
+        st.metric("Competitors", market.get("competitor_count", "-"), border=True)
+        st.metric("Average price", price.get("average", "-"), border=True)
+        st.metric("Total reviews", market.get("review_signal", {}).get("total_reviews", "-"), border=True)
+
+    research_left, research_right = st.columns(2)
+    with research_left:
+        with st.container(border=True):
+            st.subheader("Competitor data")
+            if competitors:
+                st.json(competitors)
+            else:
+                st.markdown(load_text(base / "competitor" / "report.md"))
+    with research_right:
+        with st.container(border=True):
+            st.subheader("Pricing")
+            st.markdown(
+                first_text(
+                    [
+                        base / "output" / "pricing" / "pricing_strategy.md",
+                        base / "package" / "pricing" / "pricing_strategy.md",
+                    ]
+                )
             )
 
-        except Exception as exc:
+    with st.expander("Research report"):
+        st.markdown(load_text(base / "research.md"))
 
-            finish_task(task_id, success=False, error=str(exc))
-            st.sidebar.error(f"Could not start pipeline: {exc}")
 
-        else:
+def show_production_results(base):
+    amazon = base / "output" / "platform" / "amazon"
+    tiktok = base / "output" / "platform" / "tiktok"
+    xiaohongshu = base / "output" / "platform" / "xiaohongshu"
 
-            st.session_state["selected_product"] = new_product
-            st.session_state["active_task_id"] = task_id
+    platform_left, platform_right = st.columns(2)
+    with platform_left:
+        with st.container(border=True):
+            st.subheader("Amazon listing")
+            for label, name in (
+                ("Title", "title.md"),
+                ("Bullet points", "bullet_points.md"),
+                ("Description", "description.md"),
+                ("Keywords", "keywords.md"),
+            ):
+                st.markdown(f"**{label}**")
+                st.markdown(first_text([amazon / name, base / "package" / "amazon" / "listing.md"]))
+    with platform_right:
+        with st.container(border=True):
+            st.subheader("TikTok")
+            for name in ("hooks.md", "script.md", "caption.md", "hashtags.md"):
+                path = tiktok / name
+                if path.exists():
+                    st.markdown(load_text(path))
+            st.subheader("Xiaohongshu")
+            for name in ("title.md", "note.md", "hashtags.md", "comments.md"):
+                path = xiaohongshu / name
+                if path.exists():
+                    st.markdown(load_text(path))
+
+    strategy_left, strategy_right = st.columns(2)
+    with strategy_left:
+        with st.container(border=True):
+            st.subheader("Image strategy")
+            image_strategy = load_json(base / "intelligence" / "image_strategy.json")
+            if image_strategy:
+                st.json(image_strategy)
+            else:
+                st.markdown(first_text([base / "package" / "images" / "visual_strategy.md"]))
+            generated_images = sorted((base / "generated" / "images").glob("*"))
+            if generated_images:
+                st.image(generated_images, width="stretch")
+    with strategy_right:
+        with st.container(border=True):
+            st.subheader("Video strategy")
+            st.markdown(
+                first_text(
+                    [
+                        base / "output" / "video" / "video_strategy.md",
+                        base / "package" / "video" / "video_strategy.md",
+                    ]
+                )
+            )
+            videos = sorted((base / "generated" / "videos").glob("*"))
+            for video in videos:
+                st.video(video)
+
+    release_path = Path("release") / f"{base.name}_AI_Package"
+    package_exists = (base / "package").exists() and any((base / "package").rglob("*"))
+    export_exists = release_path.exists() and any(release_path.rglob("*"))
+    with st.container(horizontal=True):
+        st.metric("Package", "Ready" if package_exists else "Not generated", border=True)
+        st.metric("Export", "Ready" if export_exists else "Not generated", border=True)
+
+
+# Sidebar: persistent product workflow entry points.
+st.sidebar.title("AI Product Studio")
+st.sidebar.caption("Research → decision → production")
+st.sidebar.divider()
+st.sidebar.subheader("New product")
+
+with st.sidebar.form("new_product_form"):
+    uploaded_file = st.file_uploader(
+        "Product image",
+        type=["jpg", "jpeg", "png", "webp"],
+    )
+    new_product_name = st.text_input("Product name (optional)")
+    create_product_clicked = st.form_submit_button(
+        "Create product",
+        type="primary",
+        width="stretch",
+    )
+
+if create_product_clicked:
+    if uploaded_file is None:
+        st.sidebar.error("Upload a jpg, jpeg, png, or webp image.")
+    else:
+        created_product = create_product(uploaded_file, new_product_name or None)
+        st.session_state["selected_product"] = created_product
+        st.session_state["product_selector"] = created_product
+        st.rerun()
+
+st.sidebar.divider()
+st.sidebar.subheader("Product library")
+products = get_products()
+if not products:
+    st.sidebar.info("Create the first product to begin.")
+    st.title("AI Product Studio")
+    st.info("Upload a product image in the sidebar.")
+    st.stop()
+
+selected_product = st.session_state.get("selected_product")
+if selected_product not in products:
+    selected_product = products[0]
+if st.session_state.get("product_selector") not in products:
+    st.session_state["product_selector"] = selected_product
+
+product = st.sidebar.selectbox("Product", products, key="product_selector")
+st.session_state["selected_product"] = product
+st.sidebar.caption(f"Current: {product}")
+
+base = PRODUCT_ROOT / product
+profile = load_json(base / "vision" / "product_profile.json")
+decision = load_json(base / "decision.json")
+identity = profile.get("product_identity", {})
+product_tasks = get_tasks(product)
+current_task = product_tasks[0] if product_tasks else {}
+research_running = running_task(product, "research")
+full_running = running_task(product, "full")
+research_complete = completed_research_task(product)
+
+
+st.title("AI Product Studio")
+st.caption("Turn a product image into a research decision and production package.")
+
+# Product overview and primary workflow actions.
+with st.container(border=True):
+    overview_image, overview_details, overview_action = st.columns(
+        [1, 2, 1],
+        vertical_alignment="center",
+    )
+    with overview_image:
+        image = product_image(base)
+        if image:
+            st.image(image, width="stretch")
+    with overview_details:
+        st.subheader(identity.get("name_en") or product)
+        st.write(identity.get("name_cn") or "Research has not identified a Chinese name yet.")
+        st.write(identity.get("name_jp") or "Research has not identified a Japanese name yet.")
+        st.caption(profile.get("category") or "Category pending Research")
+    with overview_action:
+        research_label = "Research running…" if research_running else (
+            "Run research again" if research_complete else "Run research"
+        )
+        if st.button(
+            research_label,
+            type="primary",
+            disabled=bool(research_running),
+            width="stretch",
+            key=f"research_{product}",
+        ):
+            task_id, started, error = start_pipeline_task(product, "research")
+            if error:
+                st.error(error)
+            if started:
+                st.session_state["active_task_id"] = task_id
             st.rerun()
 
 
-st.sidebar.divider()
-
-
-st.sidebar.subheader(
-    "📦 Product Library"
-)
-
-
-products = get_products()
-
-
-
-if products:
-
-
-    default_index = 0
-
-    selected_product = st.session_state.get("selected_product")
-
-    if selected_product in products:
-
-        default_index = products.index(selected_product)
-
-
-    product = st.sidebar.selectbox(
-
-        "📦 Product",
-
-        products,
-
-        index=default_index
-
-    )
-
-
-    st.session_state["selected_product"] = product
-
-
-else:
-
-    st.sidebar.warning(
-        "No products"
-    )
-
-    st.stop()
-
-
-
-base = PRODUCT_ROOT / product
-
-
-
-st.sidebar.divider()
-
-
-st.sidebar.info(
-
-    f"""
-Current:
-
-{product}
-
-"""
-
-)
-
-
-
-# ==========================================
-# Load Product Data
-# ==========================================
-
-
-profile = load_json(
-
-    base /
-    "vision" /
-    "product_profile.json"
-
-)
-
-
-
-decision = load_json(
-
-    base /
-    "decision.json"
-
-)
-
-
-
-identity = profile.get(
-
-    "product_identity",
-
-    {}
-
-)
-
-
-
-# ==========================================
-# Header
-# ==========================================
-
-
-st.title(
-    "🚀 AI Product Studio Dashboard"
-)
-
-
-st.caption(
-
-    "AI Research · Market Intelligence · Ecommerce Factory"
-
-)
-
-
-
-# ==========================================
-# Live Pipeline
-# ==========================================
-
-
-st.header(
-    "⚙️ Live Pipeline"
-)
-
-
-
-active_task_id = st.session_state.get("active_task_id")
-
-
-task = load_task(active_task_id) if active_task_id else None
-
-
-if not task or task.get("product") != product:
-
-    task = get_latest_task(product)
-
-
-task = normalize_task(task)
-
-
-
-if task:
-
-
-    progress = task.get(
-
-        "progress",
-
-        0
-
-    )
-
-
-    st.progress(
-
-        progress / 100
-
-    )
-
-
-
-    task_status = task.get("status", "unknown")
-
-
-    if task_status == "completed":
-
-        st.success("Analysis completed successfully")
-
-
-    elif task_status == "completed_with_errors":
-
-        st.warning("Analysis completed with Agent errors")
-
-
-    elif task_status == "failed":
-
-        st.error(f"Analysis failed: {task.get('error') or 'Unknown error'}")
-
-
-    c1,c2,c3,c4,c5,c6 = st.columns(6)
-
-
-
-    with c1:
-
-        st.metric(
-
-            "Task ID",
-
-            task.get("task_id", "-")
-
-        )
-
-
-    with c2:
-
-        st.metric(
-
-            "Product",
-
-            task.get("product", "-")
-
-        )
-
-
-    with c3:
-
-        st.metric(
-
-            "Mode",
-
-            task.get("mode", "full")
-
-        )
-
-
-    with c4:
-
-        st.metric(
-
-            "Progress",
-
-            f"{progress}%"
-
-        )
-
-
-
-    with c5:
-
-        st.metric(
-
-            "Current Agent",
-
-            task.get(
-
-                "current_agent",
-
-                "-"
-
-            )
-
-        )
-
-
-
-    with c6:
-
-        st.metric(
-
-            "Status",
-
-            task.get(
-
-                "status",
-
-                "-"
-
-            )
-
-        )
-
-
-
-    st.divider()
-
-
-
-    for agent in task.get(
-
-        "agents",
-
-        []
-
+# Research decision card controls the production gate.
+with st.container(border=True):
+    st.subheader("Research decision")
+    decision_status = decision.get("decision", "Pending")
+    decision_score = decision.get("score", "-")
+    dimensions = decision.get("dimensions", {})
+    with st.container(horizontal=True):
+        st.metric("Decision", decision_status, border=True)
+        st.metric("Score", decision_score, border=True)
+        st.metric("Market", dimensions.get("market", "-"), border=True)
+        st.metric("Competition", dimensions.get("competition", "-"), border=True)
+        st.metric("Margin", dimensions.get("margin", "-"), border=True)
+
+    advantages, risks = st.columns(2)
+    with advantages:
+        st.markdown("**Advantages**")
+        for item in decision.get("advantages", []):
+            st.markdown(f"- {item}")
+    with risks:
+        st.markdown("**Risks**")
+        for item in decision.get("risks", decision.get("risk", [])):
+            st.markdown(f"- {item}")
+
+    if research_complete.get("status") == "completed_with_errors":
+        st.warning("Research completed with Agent errors. Review the results before Full Production.")
+    elif not research_complete:
+        st.info("Full Production becomes available after Research finishes.")
+
+    full_label = "Full Production running…" if full_running else "Run Full Production"
+    if st.button(
+        full_label,
+        disabled=not bool(research_complete) or bool(full_running),
+        width="stretch",
+        key=f"full_{product}",
     ):
+        task_id, started, error = start_pipeline_task(product, "full")
+        if error:
+            st.error(error)
+        if started:
+            st.session_state["active_task_id"] = task_id
+        st.rerun()
 
 
-        name = agent.get(
-            "name"
-        )
-
-
-        status = agent.get(
-            "status"
-        )
-
-
-        duration = agent.get(
-            "duration"
-        )
-
-
-
-        if status == "success":
-
-
-            st.success(
-
-                f"✅ {name}  "
-
-                +
-
-                (
-                    f"{duration}s"
-                    if duration is not None
-                    else ""
-                )
-
-            )
-
-
-
-        elif status == "running":
-
-
-            st.info(
-
-                f"🔄 {name}"
-
-                +
-
-                (
-                    f"  {duration}s"
-                    if duration is not None
-                    else ""
-                )
-
-            )
-
-
-
-        elif status == "failed":
-
-
-            st.error(
-
-                f"❌ {name}  "
-
-                +
-
-                (
-                    f"{duration}s"
-                    if duration is not None
-                    else ""
-                )
-
-            )
-
-
-            if agent.get("error"):
-
-                st.caption(agent["error"])
-
-
-        else:
-
-
-            st.write(
-
-                f"⏳ {name}"
-
-            )
-
-
-else:
-
-
-    st.info(
-
-        "No running task"
-
-    )
-
-
-
-st.divider()
-
-
-
-# ==========================================
-# Product Overview
-# ==========================================
-
-
-col1,col2 = st.columns(
-
-    [
-        1,
-        2
-
-    ]
-
+research_tab, production_tab, history_tab = st.tabs(
+    ["Research", "Production", "Task history"]
 )
 
+with research_tab:
+    st.subheader("Research results")
+    if research_complete or profile or decision:
+        show_research_results(base, profile, decision)
+    else:
+        st.info("Run Research to generate product, market, competitor, pricing, and decision results.")
 
-
-with col1:
-
-
-    st.subheader(
-
-        "Product Image"
-
-    )
-
-
-    imgs=list(
-
+with production_tab:
+    st.subheader("Full production results")
+    full_complete = next(
         (
-
-            base /
-            "images"
-
-        ).glob("*")
-
+            task
+            for task in get_tasks(product, "full")
+            if task.get("status") in FINISHED_STATUSES
+        ),
+        {},
     )
-
-
-    if imgs:
-
-        st.image(
-
-            imgs[0],
-
-            width=300
-
-        )
-
-
-
-with col2:
-
-
-    st.subheader(
-
-        "🧠 AI Identity"
-
-    )
-
-
-    st.write(
-
-        "🇨🇳",
-
-        identity.get(
-
-            "name_cn",
-
-            "-"
-
-        )
-
-    )
-
-
-    st.write(
-
-        "🇺🇸",
-
-        identity.get(
-
-            "name_en",
-
-            "-"
-
-        )
-
-    )
-
-
-    st.write(
-
-        "🇯🇵",
-
-        identity.get(
-
-            "name_jp",
-
-            "-"
-
-        )
-
-    )
-
-
-    st.write(
-
-        "Category:",
-
-        profile.get(
-
-            "category",
-
-            "-"
-
-        )
-
-    )
-
-
-
-# ==========================================
-# Score
-# ==========================================
-
-
-st.divider()
-
-
-st.header(
-
-    "🏆 Business Evaluation"
-
-)
-
-
-
-a,b,c,d = st.columns(4)
-
-
-
-with a:
-
-    st.metric(
-
-        "Score",
-
-        decision.get(
-
-            "score",
-
-            "-"
-
-        )
-
-    )
-
-
-with b:
-
-    st.metric(
-
-        "Decision",
-
-        decision.get(
-
-            "decision",
-
-            "-"
-
-        )
-
-    )
-
-
-
-with c:
-
-    st.metric(
-
-        "Market",
-
-        decision.get(
-
-            "dimensions",
-
-            {}
-
-        ).get(
-
-            "market",
-
-            "-"
-
-        )
-
-    )
-
-
-
-with d:
-
-    st.metric(
-
-        "Content",
-
-        decision.get(
-
-            "dimensions",
-
-            {}
-
-        ).get(
-
-            "content",
-
-            "-"
-
-        )
-
-    )
-
-
-
-# ==========================================
-# Tabs
-# ==========================================
-
-
-tabs = st.tabs(
-
-    [
-
-        "🧠 Vision",
-
-        "🌎 Market",
-
-        "🏆 Decision",
-
-        "🛒 Amazon",
-
-        "🇨🇳 1688",
-
-        "🎨 Image",
-
-        "🎬 Video"
-
-    ]
-
-)
-
-
-
-with tabs[0]:
-
-    st.json(
-
-        profile.get(
-
-            "vision_analysis",
-
-            {}
-
-        )
-
-    )
-
-
-
-with tabs[1]:
-
-    st.json(
-
-        load_json(
-
-            base /
-            "market" /
-            "market_report.json"
-
-        )
-
-    )
-
-
-
-with tabs[2]:
-
-    st.json(
-
-        decision
-
-    )
-
-
-
-with tabs[3]:
-
-    st.markdown(
-
-        load_text(
-
-            base /
-            "package" /
-            "amazon" /
-            "listing.md"
-
-        )
-
-    )
-
-
-
-with tabs[4]:
-
-    st.markdown(
-
-        load_text(
-
-            base /
-            "package" /
-            "1688" /
-            "selling_points.md"
-
-        )
-
-    )
-
-
-
-with tabs[5]:
-
-    st.markdown(
-
-        load_text(
-
-            base /
-            "package" /
-            "images" /
-            "visual_strategy.md"
-
-        )
-
-    )
-
-
-
-with tabs[6]:
-
-    st.markdown(
-
-        load_text(
-
-            base /
-            "package" /
-            "video" /
-            "video_strategy.md"
-
-        )
-
-    )
-
-
-
-# ==========================================
-# Auto Refresh
-# ==========================================
-
-
-if task.get(
-
-    "status"
-
-) == "running":
-
-
+    if full_complete or full_running:
+        if full_complete:
+            show_status(full_complete.get("status"), full_complete.get("error"))
+        show_production_results(base)
+    else:
+        st.info("Full Production results will appear here after Research is complete and Full is run.")
+
+with history_tab:
+    st.subheader("Task monitor")
+    show_task_monitor(current_task)
+    if product_tasks:
+        st.subheader("Task history")
+        history_rows = [
+            {
+                "Task ID": task.get("task_id", "-"),
+                "Mode": task.get("mode", "full"),
+                "Status": task.get("status", "unknown"),
+                "Progress": f"{task.get('progress', 0)}%",
+                "Created": task.get("created_at") or "-",
+                "Duration": task_duration(task),
+            }
+            for task in product_tasks
+        ]
+        st.dataframe(history_rows, hide_index=True, width="stretch")
+
+
+if current_task.get("status") == RUNNING_STATUS:
     time.sleep(2)
-
-
     st.rerun()
