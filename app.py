@@ -7,6 +7,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from agents.design_template_agent import learn_template, load_template_records
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.registry_loader import load_agents
@@ -354,9 +355,132 @@ def show_production_results(base):
         st.metric("Export", "Ready" if export_exists else "Not generated", border=True)
 
 
+def show_design_template(record):
+    profile = record.get("profile", {})
+    error = record.get("error", {})
+    source_path = record.get("source_path")
+
+    with st.container(border=True):
+        image_column, details_column = st.columns([1, 2], vertical_alignment="top")
+        with image_column:
+            if source_path and Path(source_path).exists():
+                st.image(source_path, width="stretch")
+            st.caption(record.get("template_id", "-"))
+        with details_column:
+            if error and not profile:
+                st.error(f"Analysis failed: {error.get('error', 'Unknown error')}")
+                return
+            if error:
+                st.warning(
+                    "Latest analysis failed; showing the last successful profile: "
+                    f"{error.get('error', 'Unknown error')}"
+                )
+
+            identity = profile.get("template_identity", {})
+            colors = profile.get("color_system", {})
+            st.subheader(identity.get("name") or "Untitled template")
+            tags = identity.get("style_tags", [])
+            st.write("**Style tags:**", ", ".join(tags) if tags else "unknown")
+            palette = colors.get("palette", [])
+            st.write("**Color palette:**", ", ".join(map(str, palette)) if palette else "unknown")
+            st.write("**Layout:**", profile.get("layout", {}).get("summary", "unknown"))
+            st.write("**Typography:**", profile.get("typography", {}).get("summary", "unknown"))
+            st.write(
+                "**Product rendering:**",
+                profile.get("product_rendering", {}).get("summary", "unknown"),
+            )
+            st.markdown("**Reusable rules**")
+            rules = profile.get("reusable_rules", [])
+            if rules:
+                for rule in rules:
+                    st.markdown(f"- {rule}")
+            else:
+                st.write("unknown")
+            st.write("**Confidence:**", profile.get("confidence", {}))
+
+        if profile:
+            with st.expander("View Design Profile JSON"):
+                st.json(profile)
+
+
+def render_design_studio():
+    st.title("🎨 Design Studio")
+    st.caption("Image → Gemini structural analysis → Design Profile → Design Memory")
+
+    with st.container(border=True):
+        st.subheader("Upload templates")
+        with st.form("design_template_form"):
+            template_files = st.file_uploader(
+                "Design template images",
+                type=["jpg", "jpeg", "png", "webp"],
+                accept_multiple_files=True,
+                key="design_template_files",
+            )
+            template_name = st.text_input(
+                "Template name (optional)",
+                key="design_template_name",
+            )
+            analyze_clicked = st.form_submit_button(
+                "Analyze & Learn Template",
+                type="primary",
+                width="stretch",
+            )
+
+        if analyze_clicked:
+            if not template_files:
+                st.error("Upload at least one template image.")
+            else:
+                successes = 0
+                failures = []
+                progress = st.progress(0)
+                for index, template_file in enumerate(template_files, start=1):
+                    if template_name:
+                        current_name = (
+                            template_name
+                            if len(template_files) == 1
+                            else f"{template_name} {index}"
+                        )
+                    else:
+                        current_name = Path(template_file.name).stem
+                    try:
+                        learn_template(
+                            template_file.getvalue(),
+                            template_file.name,
+                            current_name,
+                        )
+                        successes += 1
+                    except Exception as exc:
+                        failures.append(f"{template_file.name}: {exc}")
+                    progress.progress(index / len(template_files))
+
+                if successes:
+                    st.success(f"Learned {successes} template(s).")
+                for failure in failures:
+                    st.error(failure)
+
+    st.subheader("Design Template Library")
+    records = load_template_records()
+    if not records:
+        st.info("Upload a template to create the first Design Memory entry.")
+        return
+    for record in reversed(records):
+        show_design_template(record)
+
+
 # Sidebar: persistent product workflow entry points.
 st.sidebar.title("AI Product Studio")
+workspace = st.sidebar.segmented_control(
+    "Workspace",
+    ["Product Studio", "Design Studio"],
+    default="Product Studio",
+    key="workspace",
+)
 st.sidebar.caption("Research → decision → production")
+
+if workspace == "Design Studio":
+    render_design_studio()
+    st.stop()
+
 st.sidebar.divider()
 st.sidebar.subheader("New product")
 

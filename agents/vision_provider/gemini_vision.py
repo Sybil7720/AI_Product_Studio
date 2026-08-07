@@ -23,19 +23,11 @@ def clean_json(text):
     return text
 
 
-
-def analyze_image(image_path):
-
-
-    print(
-        "Analyzing image with Gemini Vision..."
-    )
-
+def analyze_with_prompt(image_path, prompt):
 
     api_key = os.getenv(
         "GEMINI_API_KEY"
     )
-
 
     if not api_key:
 
@@ -43,17 +35,23 @@ def analyze_image(image_path):
             "GEMINI_API_KEY missing"
         )
 
-
     client = genai.Client(
         api_key=api_key
     )
-
-
 
     image_file = Path(
         image_path
     )
 
+    mime_type = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp"
+    }.get(
+        image_file.suffix.lower(),
+        "image/jpeg"
+    )
 
     with open(
         image_file,
@@ -62,6 +60,41 @@ def analyze_image(image_path):
 
         image_bytes = f.read()
 
+    response = client.models.generate_content(
+        model="gemini-flash-latest",
+        contents=[
+            types.Part.from_bytes(
+                data=image_bytes,
+                mime_type=mime_type
+            ),
+            prompt
+        ]
+    )
+
+    text = clean_json(
+        response.text
+    )
+
+    try:
+
+        return json.loads(
+            text
+        )
+
+    except Exception:
+
+        return {
+            "raw_response": text
+        }
+
+
+
+def analyze_image(image_path):
+
+
+    print(
+        "Analyzing image with Gemini Vision..."
+    )
 
 
     prompt = """
@@ -115,52 +148,10 @@ Format:
 
 
 
-    model = os.getenv(
-        "GEMINI_MODEL",
-        "mini-2.0-flash-001"
-    )
-
-
-
-    response = client.models.generate_content(
-    model="gemini-flash-latest",
-    contents=[
-        types.Part.from_bytes(
-            data=image_bytes,
-            mime_type="image/jpeg"
-        ),
+    result = analyze_with_prompt(
+        image_path,
         prompt
-    ]
-)
-
-
-
-    text = response.text
-
-
-
-    text = clean_json(
-        text
     )
-
-
-
-    try:
-
-        result = json.loads(
-            text
-        )
-
-
-    except Exception:
-
-        result = {
-
-            "raw_response":
-
-            text
-
-        }
 
 
 
