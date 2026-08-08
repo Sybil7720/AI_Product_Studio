@@ -12,10 +12,17 @@ from agents.design_template_agent import learn_template, load_template_records
 from agents.design_generation_plan_agent import build_design_foundation
 from agents.design_image_execution_agent import (
     execute_selected_tasks,
-    update_user_rating,
 )
 from agents.design_fidelity_agent import validate_fidelity
 from agents.design_content_guard_agent import validate_content
+from agents.design_feedback_agent import (
+    LIKED_ASPECTS,
+    PREFERENCE_REASONS,
+    QUALITY_REASONS,
+    load_feedback_memory,
+    load_preferences,
+    record_feedback,
+)
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
@@ -551,20 +558,121 @@ def show_generated_design_images(product):
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Content validation failed: {exc}")
-                if st.button(
-                    "👍 Keep",
-                    key=f"keep_{product}_{metadata_path.name}",
-                    disabled=metadata.get("status") != "success",
-                ):
-                    update_user_rating(product, metadata_path.name, "keep")
-                    st.rerun()
-                if st.button(
-                    "👎 Reject",
-                    key=f"reject_{product}_{metadata_path.name}",
-                    disabled=metadata.get("status") != "success",
-                ):
-                    update_user_rating(product, metadata_path.name, "reject")
-                    st.rerun()
+            if metadata.get("status") == "success":
+                with st.expander("👍 Keep feedback"):
+                    with st.form(f"keep_feedback_{product}_{metadata_path.name}"):
+                        liked = st.multiselect(
+                            "Liked aspects",
+                            sorted(LIKED_ASPECTS),
+                            key=f"liked_{product}_{metadata_path.name}",
+                        )
+                        keep_note = st.text_area(
+                            "Optional note",
+                            key=f"keep_note_{product}_{metadata_path.name}",
+                        )
+                        save_keep = st.form_submit_button("Save Keep Feedback")
+                    if save_keep:
+                        try:
+                            record_feedback(
+                                product,
+                                output,
+                                "keep",
+                                liked_aspects=liked,
+                                note=keep_note,
+                            )
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Could not save Keep feedback: {exc}")
+                with st.expander("👎 Reject feedback"):
+                    with st.form(f"reject_feedback_{product}_{metadata_path.name}"):
+                        quality_reasons = st.multiselect(
+                            "Quality reasons",
+                            sorted(QUALITY_REASONS),
+                            key=f"quality_reasons_{product}_{metadata_path.name}",
+                        )
+                        preference_reasons = st.multiselect(
+                            "Preference reasons",
+                            sorted(PREFERENCE_REASONS),
+                            key=f"preference_reasons_{product}_{metadata_path.name}",
+                        )
+                        reject_note = st.text_area(
+                            "Optional note",
+                            key=f"reject_note_{product}_{metadata_path.name}",
+                        )
+                        save_reject = st.form_submit_button("Save Reject Feedback")
+                    if save_reject:
+                        try:
+                            record_feedback(
+                                product,
+                                output,
+                                "reject",
+                                quality_reasons=quality_reasons,
+                                preference_reasons=preference_reasons,
+                                note=reject_note,
+                            )
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Could not save Reject feedback: {exc}")
+
+
+def _show_feedback_trend(label, items):
+    st.write(f"**{label}:**")
+    if not items:
+        st.caption("No stable trend yet.")
+        return
+    for item in items:
+        st.markdown(f"- {item.get('value', '-')} — {item.get('count', 0)} feedback")
+
+
+def show_design_feedback():
+    memory = load_feedback_memory()
+    preferences = load_preferences()
+    entries = memory.get("feedback", [])
+    st.subheader("Design Feedback")
+    with st.container(horizontal=True):
+        st.metric("Total feedback", preferences.get("sample_size", len(entries)), border=True)
+        st.metric("Keep", preferences.get("keep_count", 0), border=True)
+        st.metric("Reject", preferences.get("reject_count", 0), border=True)
+        st.metric("Trend status", preferences.get("trend_status", "early_signal"), border=True)
+        st.metric("Minimum samples", preferences.get("minimum_samples", 3), border=True)
+    if preferences.get("trend_status", "early_signal") == "early_signal":
+        st.warning("Early signal — not enough feedback to infer stable preferences.")
+    preferred = preferences.get("preferred", {})
+    avoid = preferences.get("avoid", {})
+    with st.container(border=True):
+        _show_feedback_trend("Preferred design modes", preferred.get("design_modes", []))
+        _show_feedback_trend("Preferred templates", preferred.get("templates", []))
+        _show_feedback_trend("Preferred image types", preferred.get("image_types", []))
+        _show_feedback_trend("Liked tags", preferred.get("user_tags", []))
+        _show_feedback_trend("Avoid tags", avoid.get("user_tags", []))
+    st.write("**Recent feedback**")
+    if not entries:
+        st.info("No Design Feedback has been recorded yet.")
+        return
+    for entry in sorted(entries, key=lambda item: item.get("updated_at", ""), reverse=True)[:10]:
+        with st.container(border=True):
+            image_path = PROJECT_ROOT / entry.get("image_path", "")
+            if image_path.is_file():
+                st.image(image_path, width=240)
+            st.write(
+                f"**{entry.get('image_type', 'image').title()} {entry.get('version', '')}** "
+                f"— {entry.get('user_rating', '-').upper()}"
+            )
+            preferences_entry = entry.get("user_preferences", {})
+            st.write("**Liked:**", preferences_entry.get("liked", []))
+            st.write("**Disliked:**", preferences_entry.get("disliked", []))
+            st.write("**Note:**", preferences_entry.get("note") or "-")
+            quality = entry.get("quality_failures", {})
+            st.write(
+                "**Machine Quality Failures:**",
+                {
+                    "fidelity": quality.get("fidelity", {}).get("status", "unknown"),
+                    "content": quality.get("content", {}).get("status", "unknown"),
+                    "user_reported": quality.get("user_reported", []),
+                },
+            )
+            with st.expander("Feedback JSON"):
+                st.json(entry)
 
 
 def render_design_studio():
@@ -811,6 +919,7 @@ def render_design_studio():
                     st.warning(f"{failures} image task(s) failed; successful outputs were preserved.")
                 st.rerun()
             show_generated_design_images(design_product)
+            show_design_feedback()
 
     st.subheader("Design Template Library")
     if not records:
