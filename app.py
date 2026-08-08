@@ -11,7 +11,10 @@ from agents.design_template_agent import learn_template, load_template_records
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
+from agents.reference_image_agent import download_reference_images
+from agents.reference_intelligence_agent import select_reference_intelligence
 from agents.reference_search_agent import search_references
+from agents.reference_visual_agent import analyze_reference_visuals
 from agents.registry_loader import load_agents
 from agents.task_manager import create_task, finish_task
 
@@ -497,6 +500,46 @@ def show_reference_cards(references):
                 st.link_button("Open source", reference["url"])
 
 
+def show_intelligence_cards(references, visual_by_id, category_key):
+    if not references:
+        st.info("No selected references in this category yet.")
+        return
+    for reference in references:
+        with st.container(border=True):
+            st.subheader(reference.get("title") or "Untitled reference")
+            image = reference.get("local_image")
+            if image and Path(image).is_file():
+                st.image(image, width=300)
+            else:
+                remote = reference.get("image_url") or reference.get("thumbnail_url")
+                if remote and str(remote).startswith(("https://", "http://")):
+                    try:
+                        st.image(remote, width=300)
+                    except Exception:
+                        st.caption("Reference preview unavailable.")
+            with st.container(horizontal=True):
+                st.metric("Source", reference.get("platform") or "-", border=True)
+                st.metric("Match", reference.get("match_type") or "-", border=True)
+                st.metric(
+                    "Intelligence score",
+                    reference.get("intelligence_score", "-"),
+                    border=True,
+                )
+            useful_for = reference.get("useful_for", [])
+            st.write("**Useful for:**", ", ".join(useful_for) if useful_for else "-")
+            st.write("**Visual summary:**", reference.get("visual_summary") or "unknown")
+            if reference.get("url"):
+                st.link_button(
+                    "Open source",
+                    reference["url"],
+                    key=f"intelligence_link_{category_key}_{reference.get('reference_id')}",
+                )
+            analysis = visual_by_id.get(reference.get("reference_id"))
+            if analysis:
+                with st.expander("View visual analysis JSON"):
+                    st.json(analysis)
+
+
 def render_references_workspace(product):
     base = PRODUCT_ROOT / product
     profile = load_json(base / "vision" / "product_profile.json")
@@ -533,6 +576,9 @@ def render_references_workspace(product):
     references_data = load_json(reference_dir / "references.json")
     ranked_data = load_json(reference_dir / "ranked.json")
     provider_status = load_json(reference_dir / "provider_status.json")
+    intelligence_status = load_json(reference_dir / "intelligence_status.json")
+    selected_data = load_json(reference_dir / "selected_references.json")
+    visual_data = load_json(reference_dir / "visual_analysis.json")
 
     if not queries_data:
         st.info("Build the Reference Library to create queries and ranked results.")
@@ -567,6 +613,42 @@ def render_references_workspace(product):
                     st.warning(stage["error"])
         if provider_status.get("error"):
             st.warning(provider_status["error"])
+
+    st.subheader("Reference Intelligence")
+    if st.button(
+        "Build Reference Intelligence",
+        type="secondary",
+        width="stretch",
+        disabled=not bool(references_data.get("references")),
+        key=f"build_reference_intelligence_{product}",
+    ):
+        try:
+            with st.spinner("Downloading up to 30 ranked reference images…"):
+                download_reference_images(product)
+            with st.spinner("Analyzing up to 15 unique images with Gemini…"):
+                analyze_reference_visuals(product)
+            with st.spinner("Selecting high-value visual references…"):
+                select_reference_intelligence(product)
+        except Exception as exc:
+            st.error(f"Reference Intelligence failed: {exc}")
+        else:
+            st.success("Reference Intelligence is ready.")
+        st.rerun()
+
+    if intelligence_status:
+        with st.container(horizontal=True):
+            st.metric("Candidates", intelligence_status.get("candidates", 0), border=True)
+            st.metric("Downloaded", intelligence_status.get("downloaded", 0), border=True)
+            st.metric("Duplicates", intelligence_status.get("exact_duplicates", 0), border=True)
+            st.metric("Gemini analyzed", intelligence_status.get("analyzed", 0), border=True)
+            st.metric("Selected", intelligence_status.get("selected", 0), border=True)
+        status_value = intelligence_status.get("status")
+        if status_value == "completed":
+            st.success("Reference Intelligence completed.")
+        elif status_value == "completed_with_errors":
+            st.warning("Reference Intelligence completed with isolated image errors.")
+        elif status_value == "failed":
+            st.error(intelligence_status.get("error") or "Reference Intelligence failed.")
 
     st.subheader("Search queries")
     query_groups = queries_data.get("queries", {})
@@ -605,6 +687,31 @@ def render_references_workspace(product):
         st.json(references_data)
     with st.expander("View ranked.json"):
         st.json(ranked_data)
+
+    if selected_data:
+        st.subheader("Selected visual reference library")
+        visual_by_id = {
+            item.get("reference_id"): item
+            for item in visual_data.get("analyses", [])
+            if item.get("reference_id")
+        }
+        category_tabs = st.tabs(
+            [
+                "Top Overall", "Same Product", "Hero", "Detail", "Material",
+                "Installation", "Lifestyle", "Premium Style",
+            ]
+        )
+        category_keys = (
+            "top_overall", "same_product", "hero", "detail", "material",
+            "installation", "lifestyle", "premium_style",
+        )
+        for tab, key in zip(category_tabs, category_keys):
+            with tab:
+                show_intelligence_cards(selected_data.get(key, []), visual_by_id, key)
+        with st.expander("View visual_analysis.json"):
+            st.json(visual_data)
+        with st.expander("View selected_references.json"):
+            st.json(selected_data)
 
 
 # Sidebar: persistent product workflow entry points.
