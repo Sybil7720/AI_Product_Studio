@@ -1,7 +1,9 @@
 import argparse
+import hashlib
 import io
 import json
 import re
+import secrets
 import time
 from datetime import datetime
 from pathlib import Path
@@ -10,11 +12,16 @@ from PIL import Image
 
 from .design_brief_agent import _product_root
 from .design_image_provider.provider_loader import get_provider
+from .design_fidelity_agent import validate_fidelity
+from .design_content_guard_agent import validate_content
+from .design_shortlist_agent import build_shortlist
 from .product_context import get_product, set_product
 
 
 SCHEMA_VERSION = "2.0"
 MAX_TASKS_PER_RUN = 2
+MAX_CANDIDATES = 3
+MAX_GEMINI_IMAGES_WITHOUT_CONFIRMATION = 4
 MAX_REFERENCES = 3
 IMAGE_SIZES = {"1K", "2K"}
 ASPECT_RATIOS = {
@@ -139,7 +146,10 @@ def _update_status(product_root, product, task_id, status, **values):
     return current
 
 
-def _base_metadata(product, task, brief, version, image_size, provider_name):
+def _base_metadata(
+    product, task, brief, version, image_size, provider_name,
+    generation_batch_id="", candidate_index=1, candidate_count=1,
+):
     return {
         "schema_version": SCHEMA_VERSION,
         "product": product,
@@ -168,11 +178,24 @@ def _base_metadata(product, task, brief, version, image_size, provider_name):
         "output_image": "",
         "status": "waiting",
         "error": "",
+        "generation_status": "waiting",
+        "generation_error": "",
+        "fidelity_status": "not_run",
+        "fidelity_error": "",
+        "content_status": "not_run",
+        "content_error": "",
+        "generation_batch_id": generation_batch_id,
+        "candidate_index": candidate_index,
+        "candidate_count": candidate_count,
+        "preference_adjustment_ids": task.get("preference_adjustment_ids", []),
         "user_rating": "",
     }
 
 
-def execute_task(product, task, brief, provider_name=None, image_size="1K", provider=None, sleep=time.sleep):
+def execute_task(
+    product, task, brief, provider_name=None, image_size="1K", provider=None,
+    sleep=time.sleep, generation_batch_id="", candidate_index=1, candidate_count=1,
+):
     if image_size not in IMAGE_SIZES:
         raise ValueError(f"Unsupported image size: {image_size}")
     product_root = _product_root(product)
@@ -188,10 +211,12 @@ def execute_task(product, task, brief, provider_name=None, image_size="1K", prov
         (provider_name or "injected", provider) if provider else get_provider(provider_name)
     )
     metadata = _base_metadata(
-        product, task, brief, version, image_size, resolved_provider_name
+        product, task, brief, version, image_size, resolved_provider_name,
+        generation_batch_id, candidate_index, candidate_count,
     )
     started_at = datetime.now().isoformat()
     metadata["status"] = "running"
+    metadata["generation_status"] = "running"
     _write_json(metadata_path, metadata)
     _update_status(
         product_root, product, task["task_id"], "running",
@@ -251,6 +276,8 @@ def execute_task(product, task, brief, provider_name=None, image_size="1K", prov
                 "output_image": str(image_path),
                 "status": "success",
                 "error": "",
+                "generation_status": "success",
+                "generation_error": "",
                 "retry_count": attempts,
             }
         )
@@ -265,6 +292,8 @@ def execute_task(product, task, brief, provider_name=None, image_size="1K", prov
             {
                 "status": "failed",
                 "error": str(exc),
+                "generation_status": "failed",
+                "generation_error": str(exc),
                 "output_image": "",
                 "retry_count": attempts,
             }
@@ -278,11 +307,81 @@ def execute_task(product, task, brief, provider_name=None, image_size="1K", prov
     return metadata
 
 
-def execute_selected_tasks(product, task_ids, provider_name=None, image_size="1K", provider=None, sleep=time.sleep):
+def _new_batch_id(product, task_ids):
+    seed = "|".join(
+        [product, *task_ids, datetime.now().isoformat(), secrets.token_hex(8)]
+    )
+    return "batch_" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:24]
+
+
+def _batch_status(product_root, product, batch_id, data):
+    path = _status_path(product_root)
+    current = _load_json(path) if path.exists() else {
+        "schema_version": SCHEMA_VERSION, "product": product, "tasks": {},
+    }
+    current.setdefault("batches", {})[batch_id] = data
+    current["updated_at"] = datetime.now().isoformat()
+    _write_json(path, current)
+
+
+def _guard_candidate(product, metadata, fidelity_validator, content_validator):
+    if metadata.get("generation_status") != "success":
+        return metadata
+    image_path = metadata.get("output_image", "")
+    metadata_path = Path(image_path).with_suffix(".json")
+    stem = Path(image_path).stem
+    generated_dir = Path(image_path).parent
+    guard_specs = (
+        ("fidelity", fidelity_validator, "fidelity_status", "fidelity_score"),
+        ("content", content_validator, "content_status", "content_score"),
+    )
+    for name, validator, status_key, score_key in guard_specs:
+        try:
+            report = validator(product, image_path)
+            if not isinstance(report, dict):
+                raise ValueError(f"{name.title()} validator returned no structured report")
+            report_path = generated_dir / f"{stem}_{name}.json"
+            if not report_path.exists():
+                _write_json(report_path, report)
+            metadata = _load_json(metadata_path)
+            report_status = report.get(status_key, report.get("status", "warning"))
+            metadata[status_key] = report_status
+            metadata[score_key] = report.get("score")
+            metadata[f"{name}_report"] = str(report_path)
+            metadata[f"{name}_error"] = ""
+            _write_json(metadata_path, metadata)
+        except Exception as exc:
+            metadata = _load_json(metadata_path)
+            metadata[status_key] = "validation_failed"
+            metadata[f"{name}_error"] = str(exc)
+            _write_json(metadata_path, metadata)
+    return _load_json(metadata_path)
+
+
+def execute_selected_tasks(
+    product, task_ids, provider_name=None, image_size="1K", provider=None,
+    sleep=time.sleep, candidate_count=2, generation_batch_id=None,
+    confirm_high_cost=False, fidelity_validator=validate_fidelity,
+    content_validator=validate_content, shortlist_builder=build_shortlist,
+):
     if not task_ids:
         raise ValueError("Select at least one Design Image task")
     if len(task_ids) > MAX_TASKS_PER_RUN:
         raise ValueError(f"At most {MAX_TASKS_PER_RUN} tasks may run at once")
+    if candidate_count not in {1, 2, 3}:
+        raise ValueError("candidate_count must be 1, 2, or 3")
+    resolved_provider_name = provider_name
+    if not resolved_provider_name:
+        resolved_provider_name = "injected" if provider else get_provider()[0]
+    total_images = len(task_ids) * candidate_count
+    if (
+        resolved_provider_name == "gemini"
+        and total_images > MAX_GEMINI_IMAGES_WITHOUT_CONFIRMATION
+        and not confirm_high_cost
+    ):
+        raise ValueError(
+            f"Gemini request would generate {total_images} images; confirm_high_cost=True is required"
+        )
     product_root = _product_root(product)
     plan = _load_json(product_root / "design" / "generation_plan.json")
     brief = _load_json(product_root / "design" / "design_brief.json")
@@ -292,17 +391,80 @@ def execute_selected_tasks(product, task_ids, provider_name=None, image_size="1K
     unknown = [task_id for task_id in task_ids if task_id not in by_id]
     if unknown:
         raise ValueError(f"Unknown Design Image task(s): {unknown}")
+    batch_id = generation_batch_id or _new_batch_id(product, task_ids)
+    batch = {
+        "started_at": datetime.now().isoformat(),
+        "ended_at": "",
+        "requested_candidates": candidate_count,
+        "total_requested_images": total_images,
+        "provider": resolved_provider_name,
+        "status": "running",
+        "tasks": {
+            task_id: {"status": "waiting", "candidates": []} for task_id in task_ids
+        },
+    }
+    _batch_status(product_root, product, batch_id, batch)
     for task_id in task_ids:
         _update_status(
             product_root, product, task_id, "waiting",
             started_at="", ended_at="", output="", error="",
         )
-    return [
-        execute_task(
-            product, by_id[task_id], brief, provider_name, image_size, provider, sleep
-        )
-        for task_id in task_ids
-    ]
+    results = []
+    for task_id in task_ids:
+        batch["tasks"][task_id]["status"] = "running"
+        _batch_status(product_root, product, batch_id, batch)
+        for candidate_index in range(1, candidate_count + 1):
+            metadata = execute_task(
+                product, by_id[task_id], brief, provider_name, image_size, provider, sleep,
+                batch_id, candidate_index, candidate_count,
+            )
+            metadata = _guard_candidate(
+                product, metadata, fidelity_validator, content_validator
+            )
+            results.append(metadata)
+            batch["tasks"][task_id]["candidates"].append(
+                {
+                    "candidate_index": candidate_index,
+                    "version": metadata.get("version", ""),
+                    "generation_status": metadata.get("generation_status", "failed"),
+                    "fidelity_status": metadata.get("fidelity_status", "not_run"),
+                    "content_status": metadata.get("content_status", "not_run"),
+                    "output": metadata.get("output_image", ""),
+                    "generation_error": metadata.get("generation_error", ""),
+                    "fidelity_error": metadata.get("fidelity_error", ""),
+                    "content_error": metadata.get("content_error", ""),
+                }
+            )
+            _batch_status(product_root, product, batch_id, batch)
+        candidates = batch["tasks"][task_id]["candidates"]
+        if all(item["generation_status"] == "failed" for item in candidates):
+            task_status = "failed"
+        elif any(
+            item["generation_status"] == "failed"
+            or item["fidelity_status"] in {"failed", "validation_failed"}
+            or item["content_status"] in {"failed", "validation_failed"}
+            for item in candidates
+        ):
+            task_status = "completed_with_errors"
+        else:
+            task_status = "completed"
+        batch["tasks"][task_id]["status"] = task_status
+    statuses = [item["status"] for item in batch["tasks"].values()]
+    batch["status"] = (
+        "failed" if all(value == "failed" for value in statuses)
+        else "completed_with_errors" if any(value != "completed" for value in statuses)
+        else "completed"
+    )
+    batch["ended_at"] = datetime.now().isoformat()
+    try:
+        shortlist_builder(product)
+        batch["shortlist_status"] = "success"
+        batch["shortlist_error"] = ""
+    except Exception as exc:
+        batch["shortlist_status"] = "failed"
+        batch["shortlist_error"] = str(exc)
+    _batch_status(product_root, product, batch_id, batch)
+    return results
 
 
 def update_user_rating(product, metadata_file, rating):
@@ -329,12 +491,16 @@ def main():
     parser.add_argument("task_id")
     parser.add_argument("--provider", choices=["mock", "gemini"])
     parser.add_argument("--image-size", choices=sorted(IMAGE_SIZES), default="1K")
+    parser.add_argument("--candidate-count", type=int, choices=[1, 2, 3], default=2)
+    parser.add_argument("--confirm-high-cost", action="store_true")
     args = parser.parse_args()
     set_product(args.product)
     results = execute_selected_tasks(
-        args.product, [args.task_id], args.provider, args.image_size
+        args.product, [args.task_id], args.provider, args.image_size,
+        candidate_count=args.candidate_count,
+        confirm_high_cost=args.confirm_high_cost,
     )
-    print(json.dumps(results[0], ensure_ascii=False, indent=2))
+    print(json.dumps(results, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ from agents.design_image_execution_agent import (
 )
 from agents.design_fidelity_agent import validate_fidelity
 from agents.design_content_guard_agent import validate_content
+from agents.design_shortlist_agent import build_shortlist, load_shortlist
 from agents.design_feedback_agent import (
     LIKED_ASPECTS,
     PREFERENCE_REASONS,
@@ -478,157 +479,137 @@ def show_generation_plan(plan):
                     st.markdown(f"- {constraint}")
 
 
+def _show_generated_candidate(product, generated_dir, metadata_path, shortlist_candidate, recommended):
+    metadata = load_json(metadata_path)
+    output = Path(metadata.get("output_image", ""))
+    with st.container(border=True):
+        st.badge("GENERATED")
+        if recommended:
+            st.badge("RECOMMENDED FOR HUMAN REVIEW", color="green")
+        if metadata.get("user_rating") == "keep":
+            st.badge("USER KEEP", color="blue")
+        st.write(f"**Candidate #{metadata.get('candidate_index', 1)} · {metadata.get('version', '-')}**")
+        if metadata.get("status") == "success" and output.is_file():
+            st.image(output, width="stretch")
+        elif metadata.get("status") == "failed":
+            st.error(metadata.get("generation_error") or metadata.get("error") or "Image generation failed.")
+        fidelity_path = generated_dir / f"{output.stem}_fidelity.json" if output.name else None
+        content_path = generated_dir / f"{output.stem}_content.json" if output.name else None
+        fidelity = load_json(fidelity_path) if fidelity_path else {}
+        content = load_json(content_path) if content_path else {}
+        fidelity_status = metadata.get("fidelity_status", fidelity.get("fidelity_status", "not_run"))
+        content_status = metadata.get("content_status", content.get("content_status", "not_run"))
+        st.write(f"**Fidelity:** {fidelity_status} · {metadata.get('fidelity_score', fidelity.get('score', '-'))}")
+        st.write(f"**Content:** {content_status} · {metadata.get('content_score', content.get('score', '-'))}")
+        if shortlist_candidate:
+            st.write("**Shortlist status:**", shortlist_candidate.get("shortlist_status", "-"))
+            st.write("**Shortlist score:**", shortlist_candidate.get("shortlist_score", "-"))
+            st.write("**Reasons:**", shortlist_candidate.get("reasons", []))
+        if metadata.get("user_rating"):
+            st.caption(f"Current rating: {metadata['user_rating']}")
+        with st.expander("Candidate details"):
+            st.write("**Provider / Model:**", metadata.get("provider", "-"), metadata.get("model", "-"))
+            st.write("**Template:**", metadata.get("template_id") or "-")
+            st.write("**Reference IDs:**", metadata.get("reference_ids", []))
+            st.write("**Prompt:**", metadata.get("generation_prompt", ""))
+            st.json(metadata)
+        with st.container(horizontal=True):
+            if st.button(
+                "Validate fidelity", key=f"fidelity_{product}_{metadata_path.name}",
+                disabled=metadata.get("status") != "success" or not output.is_file(),
+                icon=":material/fact_check:",
+            ):
+                try:
+                    validate_fidelity(product, output)
+                    build_shortlist(product)
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Fidelity validation failed: {exc}")
+            if st.button(
+                "Validate content", key=f"content_{product}_{metadata_path.name}",
+                disabled=metadata.get("status") != "success" or not output.is_file(),
+                icon=":material/policy:",
+            ):
+                try:
+                    validate_content(product, output)
+                    build_shortlist(product)
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Content validation failed: {exc}")
+        if metadata.get("status") == "success":
+            with st.expander("👍 Keep feedback"):
+                with st.form(f"keep_feedback_{product}_{metadata_path.name}"):
+                    liked = st.multiselect("Liked aspects", sorted(LIKED_ASPECTS), key=f"liked_{product}_{metadata_path.name}")
+                    keep_note = st.text_area("Optional note", key=f"keep_note_{product}_{metadata_path.name}")
+                    save_keep = st.form_submit_button("Save Keep Feedback")
+                if save_keep:
+                    try:
+                        record_feedback(product, output, "keep", liked_aspects=liked, note=keep_note)
+                        build_shortlist(product)
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not save Keep feedback: {exc}")
+            with st.expander("👎 Reject feedback"):
+                with st.form(f"reject_feedback_{product}_{metadata_path.name}"):
+                    quality_reasons = st.multiselect("Quality reasons", sorted(QUALITY_REASONS), key=f"quality_reasons_{product}_{metadata_path.name}")
+                    preference_reasons = st.multiselect("Preference reasons", sorted(PREFERENCE_REASONS), key=f"preference_reasons_{product}_{metadata_path.name}")
+                    reject_note = st.text_area("Optional note", key=f"reject_note_{product}_{metadata_path.name}")
+                    save_reject = st.form_submit_button("Save Reject Feedback")
+                if save_reject:
+                    try:
+                        record_feedback(product, output, "reject", quality_reasons=quality_reasons, preference_reasons=preference_reasons, note=reject_note)
+                        build_shortlist(product)
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not save Reject feedback: {exc}")
+
+
 def show_generated_design_images(product):
     generated_dir = PRODUCT_ROOT / product / "design" / "generated"
     metadata_files = sorted(
-        (
-            path for path in generated_dir.glob("*_v*.json")
-            if not path.name.endswith(("_fidelity.json", "_content.json"))
-        ),
+        (path for path in generated_dir.glob("*_v*.json") if not path.name.endswith(("_fidelity.json", "_content.json"))),
         reverse=True,
     )
     if not metadata_files:
         st.info("No Design Studio images have been generated yet.")
         return
+    shortlist = load_shortlist(product)
+    shortlist_groups = {
+        (item.get("generation_batch_id"), item.get("task_id")): item
+        for item in shortlist.get("batches", [])
+    }
+    batched = {}
+    legacy = []
+    for path in metadata_files:
+        metadata = load_json(path)
+        batch_id = metadata.get("generation_batch_id")
+        if batch_id:
+            batched.setdefault((metadata.get("task_id", ""), batch_id), []).append(path)
+        else:
+            legacy.append(path)
     st.subheader("Generated results")
-    for metadata_path in metadata_files:
-        metadata = load_json(metadata_path)
-        with st.container(border=True):
-            st.badge("GENERATED")
-            output = Path(metadata.get("output_image", ""))
-            if metadata.get("status") == "success" and output.is_file():
-                st.image(output, width=420)
-            elif metadata.get("status") == "failed":
-                st.error(metadata.get("error") or "Image generation failed.")
-            with st.container(horizontal=True):
-                st.metric("Image type", metadata.get("image_type", "-"), border=True)
-                st.metric("Version", metadata.get("version", "-"), border=True)
-                st.metric("Operation", str(metadata.get("operation", "-")).title(), border=True)
-                st.metric("Provider", metadata.get("provider", "-"), border=True)
-            st.write("**Model:**", metadata.get("model") or "-")
-            st.write("**Template:**", metadata.get("template_id") or "-")
-            st.write("**Reference IDs:**", metadata.get("reference_ids", []))
-            st.write("**Input roles:**", metadata.get("input_roles", []))
-            with st.expander("Prompt"):
-                st.write(metadata.get("generation_prompt", ""))
-            with st.expander("Metadata JSON"):
-                st.json(metadata)
-            fidelity_path = generated_dir / f"{output.stem}_fidelity.json" if output.name else None
-            fidelity = load_json(fidelity_path) if fidelity_path else {}
-            fidelity_status = fidelity.get("fidelity_status", metadata.get("fidelity_status", ""))
-            if fidelity_status == "pass":
-                st.success(f"Fidelity: PASS · Score {fidelity.get('score', metadata.get('fidelity_score', '-'))}")
-            elif fidelity_status == "failed":
-                st.error(f"Fidelity: FAIL · Score {fidelity.get('score', metadata.get('fidelity_score', '-'))}")
-            elif fidelity_status == "warning":
-                st.warning(f"Fidelity: WARNING · Score {fidelity.get('score', metadata.get('fidelity_score', '-'))}")
-            if fidelity:
-                st.write("**Added components:**", fidelity.get("added_components", []))
-                st.write("**Missing components:**", fidelity.get("missing_components", []))
-                st.write("**Duplicated components:**", fidelity.get("duplicated_components", []))
-                st.write("**Altered components:**", fidelity.get("altered_components", []))
-                with st.expander("Fidelity JSON"):
-                    st.json(fidelity)
-            content_path = generated_dir / f"{output.stem}_content.json" if output.name else None
-            content = load_json(content_path) if content_path else {}
-            content_status = content.get("content_status", metadata.get("content_status", ""))
-            if content_status == "pass":
-                st.success(f"Content: PASS · Score {content.get('score', metadata.get('content_score', '-'))}")
-            elif content_status == "failed":
-                st.error(f"Content: FAIL · Score {content.get('score', metadata.get('content_score', '-'))}")
-            elif content_status == "warning":
-                st.warning(f"Content: WARNING · Score {content.get('score', metadata.get('content_score', '-'))}")
-            if content:
-                st.write("**Detected text:**", content.get("detected_text", []))
-                st.write("**Unsupported claims:**", content.get("unsupported_claims", []))
-                st.write("**Foreign product terms:**", content.get("foreign_product_terms", []))
-                st.write("**Brand / model leakage:**", content.get("brand_or_model_leakage", []))
-                st.write("**Reference text leakage:**", content.get("reference_text_leakage", []))
-                with st.expander("Content Validation JSON"):
-                    st.json(content)
-            rating = metadata.get("user_rating")
-            if rating:
-                st.caption(f"Current rating: {rating}")
-            with st.container(horizontal=True):
-                if st.button(
-                    "Validate fidelity",
-                    key=f"fidelity_{product}_{metadata_path.name}",
-                    disabled=metadata.get("status") != "success" or not output.is_file(),
-                    icon=":material/fact_check:",
-                ):
-                    try:
-                        with st.spinner("Comparing generated image with the product source..."):
-                            validate_fidelity(product, output)
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Fidelity validation failed: {exc}")
-                if st.button(
-                    "Validate content",
-                    key=f"content_{product}_{metadata_path.name}",
-                    disabled=metadata.get("status") != "success" or not output.is_file(),
-                    icon=":material/policy:",
-                ):
-                    try:
-                        with st.spinner("Checking visible copy against approved evidence..."):
-                            validate_content(product, output)
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Content validation failed: {exc}")
-            if metadata.get("status") == "success":
-                with st.expander("👍 Keep feedback"):
-                    with st.form(f"keep_feedback_{product}_{metadata_path.name}"):
-                        liked = st.multiselect(
-                            "Liked aspects",
-                            sorted(LIKED_ASPECTS),
-                            key=f"liked_{product}_{metadata_path.name}",
-                        )
-                        keep_note = st.text_area(
-                            "Optional note",
-                            key=f"keep_note_{product}_{metadata_path.name}",
-                        )
-                        save_keep = st.form_submit_button("Save Keep Feedback")
-                    if save_keep:
-                        try:
-                            record_feedback(
-                                product,
-                                output,
-                                "keep",
-                                liked_aspects=liked,
-                                note=keep_note,
-                            )
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(f"Could not save Keep feedback: {exc}")
-                with st.expander("👎 Reject feedback"):
-                    with st.form(f"reject_feedback_{product}_{metadata_path.name}"):
-                        quality_reasons = st.multiselect(
-                            "Quality reasons",
-                            sorted(QUALITY_REASONS),
-                            key=f"quality_reasons_{product}_{metadata_path.name}",
-                        )
-                        preference_reasons = st.multiselect(
-                            "Preference reasons",
-                            sorted(PREFERENCE_REASONS),
-                            key=f"preference_reasons_{product}_{metadata_path.name}",
-                        )
-                        reject_note = st.text_area(
-                            "Optional note",
-                            key=f"reject_note_{product}_{metadata_path.name}",
-                        )
-                        save_reject = st.form_submit_button("Save Reject Feedback")
-                    if save_reject:
-                        try:
-                            record_feedback(
-                                product,
-                                output,
-                                "reject",
-                                quality_reasons=quality_reasons,
-                                preference_reasons=preference_reasons,
-                                note=reject_note,
-                            )
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(f"Could not save Reject feedback: {exc}")
+    for (task_id, batch_id), paths in sorted(batched.items(), reverse=True):
+        st.markdown(f"### Task `{task_id}`")
+        st.caption(f"Generation batch: {batch_id}")
+        group = shortlist_groups.get((batch_id, task_id), {})
+        by_metadata = {
+            Path(item.get("metadata", "")).name: item for item in group.get("candidates", [])
+        }
+        recommended = group.get("recommended_candidate", "")
+        paths.sort(key=lambda path: load_json(path).get("candidate_index", 1))
+        columns = st.columns(min(3, len(paths)))
+        for column, path in zip(columns, paths):
+            candidate = by_metadata.get(path.name, {})
+            with column:
+                _show_generated_candidate(
+                    product, generated_dir, path, candidate,
+                    bool(candidate and candidate.get("image") == recommended),
+                )
+    if legacy:
+        st.markdown("### Legacy outputs")
+        st.caption("Created before multi-candidate batches; history is preserved without migration.")
+        for path in legacy:
+            _show_generated_candidate(product, generated_dir, path, {}, False)
 
 
 def _show_feedback_trend(label, items):
@@ -886,6 +867,22 @@ def render_design_studio():
                 ["1K", "2K"],
                 key="design_image_size",
             )
+            candidate_count = st.segmented_control(
+                "Candidates per task",
+                [1, 2, 3],
+                default=2,
+                key="design_candidate_count",
+            )
+            total_requested_images = len(selected_tasks) * int(candidate_count or 2)
+            st.info(f"You are about to generate {total_requested_images} images.")
+            high_cost_required = design_provider == "gemini" and total_requested_images > 4
+            confirm_high_cost = False
+            if high_cost_required:
+                st.warning("Gemini requests above 4 images require explicit confirmation.")
+                confirm_high_cost = st.checkbox(
+                    f"I confirm this {total_requested_images}-image Gemini request",
+                    key=f"confirm_design_cost_{design_product}",
+                )
             if len(selected_tasks) > 2:
                 st.warning("Select at most two image tasks per run.")
             for task_id in selected_tasks:
@@ -917,7 +914,10 @@ def render_design_studio():
                 "Generate Selected",
                 type="primary",
                 width="stretch",
-                disabled=not selected_tasks or len(selected_tasks) > 2,
+                disabled=(
+                    not selected_tasks or len(selected_tasks) > 2
+                    or (high_cost_required and not confirm_high_cost)
+                ),
                 key=f"generate_design_images_{design_product}",
             ):
                 with st.spinner("Generating selected Design Studio images…"):
@@ -926,8 +926,10 @@ def render_design_studio():
                         selected_tasks,
                         provider_name=design_provider,
                         image_size=image_size,
+                        candidate_count=int(candidate_count or 2),
+                        confirm_high_cost=confirm_high_cost,
                     )
-                successes = sum(item.get("status") == "success" for item in results)
+                successes = sum(item.get("generation_status", item.get("status")) == "success" for item in results)
                 failures = len(results) - successes
                 if successes:
                     st.success(f"Generated {successes} image(s).")
