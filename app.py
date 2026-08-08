@@ -13,9 +13,13 @@ from agents.design_generation_plan_agent import build_design_foundation
 from agents.design_image_execution_agent import (
     execute_selected_tasks,
 )
-from agents.design_fidelity_agent import validate_fidelity
-from agents.design_content_guard_agent import validate_content
 from agents.design_shortlist_agent import build_shortlist, load_shortlist
+from agents.design_validation_retry_agent import (
+    get_retry_plan,
+    retry_batch_missing_validations,
+    retry_missing_validations,
+    retry_validation,
+)
 from agents.design_feedback_agent import (
     LIKED_ASPECTS,
     PREFERENCE_REASONS,
@@ -501,6 +505,51 @@ def _show_generated_candidate(product, generated_dir, metadata_path, shortlist_c
         content_status = metadata.get("content_status", content.get("content_status", "not_run"))
         st.write(f"**Fidelity:** {fidelity_status} · {metadata.get('fidelity_score', fidelity.get('score', '-'))}")
         st.write(f"**Content:** {content_status} · {metadata.get('content_score', content.get('score', '-'))}")
+        retry_plan = None
+        if metadata.get("generation_status", metadata.get("status")) == "success" and output.is_file():
+            try:
+                retry_plan = get_retry_plan(product, image_path=output)
+            except (OSError, ValueError, json.JSONDecodeError):
+                retry_plan = None
+        retry_states = {}
+        if retry_plan:
+            retry_states = {
+                item["guard"]: item
+                for item in retry_plan.get("items", []) + retry_plan.get("blocked_items", [])
+            }
+        for guard in ("fidelity", "content"):
+            validation = metadata.get(f"{guard}_validation")
+            validation = validation if isinstance(validation, dict) else {}
+            state = retry_states.get(guard, {})
+            attempts = validation.get("attempts", state.get("attempts", 0))
+            last_at = validation.get("last_attempt_at", validation.get("validated_at", ""))
+            last_error = validation.get("last_error", metadata.get(f"{guard}_error", ""))
+            st.caption(
+                f"{guard.title()} attempts: {attempts} · "
+                f"Last validation: {last_at or '-'}"
+            )
+            if last_error:
+                st.caption(f"Last validation error: {last_error}")
+        actual_failures = []
+        if fidelity_status == "failed" and any(
+            fidelity.get(field) for field in (
+                "added_components", "missing_components",
+                "duplicated_components", "altered_components",
+            )
+        ):
+            actual_failures.append("Fidelity")
+        if content_status == "failed" and any(
+            content.get(field) for field in (
+                "unsupported_claims", "foreign_product_terms",
+                "brand_or_model_leakage", "reference_text_leakage",
+            )
+        ):
+            actual_failures.append("Content")
+        if actual_failures:
+            st.error(
+                "Actual quality failure — regenerate or review, not validation retry: "
+                + ", ".join(actual_failures)
+            )
         if shortlist_candidate:
             st.write("**Shortlist status:**", shortlist_candidate.get("shortlist_status", "-"))
             st.write("**Shortlist score:**", shortlist_candidate.get("shortlist_score", "-"))
@@ -513,29 +562,37 @@ def _show_generated_candidate(product, generated_dir, metadata_path, shortlist_c
             st.write("**Reference IDs:**", metadata.get("reference_ids", []))
             st.write("**Prompt:**", metadata.get("generation_prompt", ""))
             st.json(metadata)
-        with st.container(horizontal=True):
-            if st.button(
-                "Validate fidelity", key=f"fidelity_{product}_{metadata_path.name}",
-                disabled=metadata.get("status") != "success" or not output.is_file(),
-                icon=":material/fact_check:",
-            ):
-                try:
-                    validate_fidelity(product, output)
-                    build_shortlist(product)
+        eligible_guards = {
+            item.get("guard") for item in (retry_plan or {}).get("items", [])
+        }
+        if eligible_guards:
+            st.warning("Validation unavailable")
+            st.caption(
+                "This retry will make "
+                f"{int('fidelity' in eligible_guards)} Fidelity requests and "
+                f"{int('content' in eligible_guards)} Content requests. "
+                "No image will be generated."
+            )
+            with st.container(horizontal=True):
+                if "fidelity" in eligible_guards and st.button(
+                    "Retry Fidelity", key=f"retry_fidelity_{product}_{metadata_path.name}",
+                    icon=":material/fact_check:",
+                ):
+                    retry_validation(product, output, "fidelity")
                     st.rerun()
-                except Exception as exc:
-                    st.error(f"Fidelity validation failed: {exc}")
-            if st.button(
-                "Validate content", key=f"content_{product}_{metadata_path.name}",
-                disabled=metadata.get("status") != "success" or not output.is_file(),
-                icon=":material/policy:",
-            ):
-                try:
-                    validate_content(product, output)
-                    build_shortlist(product)
+                if "content" in eligible_guards and st.button(
+                    "Retry Content", key=f"retry_content_{product}_{metadata_path.name}",
+                    icon=":material/policy:",
+                ):
+                    retry_validation(product, output, "content")
                     st.rerun()
-                except Exception as exc:
-                    st.error(f"Content validation failed: {exc}")
+                if st.button(
+                    "Retry Missing Validations",
+                    key=f"retry_missing_{product}_{metadata_path.name}",
+                    icon=":material/refresh:",
+                ):
+                    retry_missing_validations(product, output)
+                    st.rerun()
         if metadata.get("status") == "success":
             with st.expander("👍 Keep feedback"):
                 with st.form(f"keep_feedback_{product}_{metadata_path.name}"):
@@ -588,9 +645,30 @@ def show_generated_design_images(product):
         else:
             legacy.append(path)
     st.subheader("Generated results")
+    rendered_batch_retry = set()
     for (task_id, batch_id), paths in sorted(batched.items(), reverse=True):
         st.markdown(f"### Task `{task_id}`")
         st.caption(f"Generation batch: {batch_id}")
+        if batch_id not in rendered_batch_retry:
+            rendered_batch_retry.add(batch_id)
+            try:
+                batch_retry_plan = get_retry_plan(product, batch_id=batch_id)
+            except (OSError, ValueError, json.JSONDecodeError):
+                batch_retry_plan = {}
+            if batch_retry_plan.get("total_requests"):
+                st.info(
+                    "This retry will make "
+                    f"{batch_retry_plan.get('fidelity_requests', 0)} Fidelity requests and "
+                    f"{batch_retry_plan.get('content_requests', 0)} Content requests. "
+                    "No image will be generated."
+                )
+                if st.button(
+                    "Retry All Missing Validations",
+                    key=f"retry_batch_{product}_{batch_id}",
+                    icon=":material/refresh:",
+                ):
+                    retry_batch_missing_validations(product, batch_id)
+                    st.rerun()
         group = shortlist_groups.get((batch_id, task_id), {})
         by_metadata = {
             Path(item.get("metadata", "")).name: item for item in group.get("candidates", [])
