@@ -8,6 +8,7 @@ from pathlib import Path
 import streamlit as st
 
 from agents.design_template_agent import learn_template, load_template_records
+from agents.design_generation_plan_agent import build_design_foundation
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
@@ -408,6 +409,45 @@ def show_design_template(record):
                 st.json(profile)
 
 
+def show_generation_plan(plan):
+    st.info("Planning only — no image has been generated yet.")
+    tasks = plan.get("tasks", [])
+    if not tasks:
+        st.warning("No applicable image tasks were planned from the available evidence.")
+        return
+    for task in tasks:
+        with st.container(border=True):
+            with st.container(horizontal=True):
+                st.metric("Image type", task.get("image_type", "-"), border=True)
+                st.metric("Operation", str(task.get("operation", "-")).title(), border=True)
+                st.metric("Priority", task.get("priority", "-"), border=True)
+                st.metric("Ratio", task.get("canvas_ratio", "-"), border=True)
+            st.write("**Purpose:**", task.get("purpose", "-"))
+            st.write("**Composition:**", task.get("composition", "-"))
+            st.write("**Selling points:**")
+            points = task.get("selling_points", [])
+            if points:
+                for point in points:
+                    st.markdown(
+                        f"- {point.get('text', 'unknown')} "
+                        f"(`{point.get('source', 'unknown')}`)"
+                    )
+            else:
+                st.write("No verified selling points assigned.")
+            st.write("**Template rules:**", task.get("template_rules_used", []))
+            st.write("**References:**", task.get("reference_ids_used", []))
+            if task.get("reference_fallback_used"):
+                st.caption("Category references unavailable; Top Overall fallback was used.")
+            with st.expander("Generation prompt"):
+                st.write(task.get("generation_prompt", ""))
+            with st.expander("Edit instructions"):
+                for instruction in task.get("edit_instructions", []):
+                    st.markdown(f"- {instruction}")
+            with st.expander("Negative constraints"):
+                for constraint in task.get("negative_constraints", []):
+                    st.markdown(f"- {constraint}")
+
+
 def render_design_studio():
     st.title("🎨 Design Studio")
     st.caption("Image → Gemini structural analysis → Design Profile → Design Memory")
@@ -463,11 +503,110 @@ def render_design_studio():
                 for failure in failures:
                     st.error(failure)
 
-    st.subheader("Design Template Library")
     records = load_template_records()
+    valid_records = [record for record in records if record.get("profile")]
+
+    st.subheader("Design generation foundation")
+    st.caption("Product + Design Profile + Selected References → Brief → Generation Plan")
+    products = get_products()
+    if not products:
+        st.info("Create a product before building a Design Brief.")
+    elif not valid_records:
+        st.warning("Upload and analyze a Design Template before building a Design Brief.")
+    else:
+        preferred_product = st.session_state.get("selected_product")
+        if preferred_product not in products:
+            preferred_product = products[0]
+        if st.session_state.get("design_generation_product") not in products:
+            st.session_state["design_generation_product"] = preferred_product
+        design_product = st.selectbox(
+            "Product",
+            products,
+            key="design_generation_product",
+        )
+        existing_brief = load_json(
+            PRODUCT_ROOT / design_product / "design" / "design_brief.json"
+        )
+        template_ids = [record["template_id"] for record in valid_records]
+        current_template = existing_brief.get("template", {}).get("template_id")
+        if current_template not in template_ids:
+            current_template = template_ids[0]
+        if st.session_state.get("design_generation_template") not in template_ids:
+            st.session_state["design_generation_template"] = current_template
+        record_by_id = {record["template_id"]: record for record in valid_records}
+        template_id = st.selectbox(
+            "Design Template",
+            template_ids,
+            format_func=lambda value: (
+                record_by_id[value].get("profile", {})
+                .get("template_identity", {})
+                .get("name", value)
+            ),
+            key="design_generation_template",
+        )
+        selected_record = record_by_id[template_id]
+        preview_path = selected_record.get("source_path")
+        if preview_path and Path(preview_path).is_file():
+            st.image(preview_path, width=320)
+
+        design_modes = ["template_strict", "template_inspired", "reference_driven"]
+        current_mode = existing_brief.get("design_mode")
+        if current_mode not in design_modes:
+            current_mode = "template_inspired"
+        if st.session_state.get("design_generation_mode") not in design_modes:
+            st.session_state["design_generation_mode"] = current_mode
+        design_mode = st.selectbox(
+            "Design Mode",
+            design_modes,
+            key="design_generation_mode",
+        )
+
+        selected_references = load_json(
+            PRODUCT_ROOT / design_product / "references" / "selected_references.json"
+        )
+        st.markdown("**System-recommended references**")
+        recommended = selected_references.get("top_overall", [])[:5]
+        if recommended:
+            for reference in recommended:
+                st.markdown(
+                    f"- `{reference.get('reference_id', '-')}` — "
+                    f"{reference.get('title') or 'Untitled'} "
+                    f"({reference.get('intelligence_score', '-')})"
+                )
+        else:
+            st.warning("Build Reference Intelligence for this product before creating a plan.")
+
+        if st.button(
+            "Build Design Brief",
+            type="primary",
+            width="stretch",
+            disabled=not bool(recommended),
+            key=f"build_design_brief_{design_product}",
+        ):
+            try:
+                build_design_foundation(design_product, template_id, design_mode)
+            except Exception as exc:
+                st.error(f"Design foundation failed: {exc}")
+            else:
+                st.success("Design Brief and Generation Plan are ready.")
+                st.rerun()
+
+        current_brief = load_json(
+            PRODUCT_ROOT / design_product / "design" / "design_brief.json"
+        )
+        current_plan = load_json(
+            PRODUCT_ROOT / design_product / "design" / "generation_plan.json"
+        )
+        if current_brief:
+            with st.expander("Preview Design Brief"):
+                st.json(current_brief)
+        if current_plan:
+            st.subheader("Preview Generation Plan")
+            show_generation_plan(current_plan)
+
+    st.subheader("Design Template Library")
     if not records:
         st.info("Upload a template to create the first Design Memory entry.")
-        return
     for record in reversed(records):
         show_design_template(record)
 
