@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import time
@@ -9,6 +10,12 @@ import streamlit as st
 
 from agents.design_template_agent import learn_template, load_template_records
 from agents.design_generation_plan_agent import build_design_foundation
+from agents.design_image_execution_agent import (
+    execute_selected_tasks,
+    update_user_rating,
+)
+from agents.design_fidelity_agent import validate_fidelity
+from agents.design_content_guard_agent import validate_content
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
@@ -448,6 +455,118 @@ def show_generation_plan(plan):
                     st.markdown(f"- {constraint}")
 
 
+def show_generated_design_images(product):
+    generated_dir = PRODUCT_ROOT / product / "design" / "generated"
+    metadata_files = sorted(
+        (
+            path for path in generated_dir.glob("*_v*.json")
+            if not path.name.endswith(("_fidelity.json", "_content.json"))
+        ),
+        reverse=True,
+    )
+    if not metadata_files:
+        st.info("No Design Studio images have been generated yet.")
+        return
+    st.subheader("Generated results")
+    for metadata_path in metadata_files:
+        metadata = load_json(metadata_path)
+        with st.container(border=True):
+            st.badge("GENERATED")
+            output = Path(metadata.get("output_image", ""))
+            if metadata.get("status") == "success" and output.is_file():
+                st.image(output, width=420)
+            elif metadata.get("status") == "failed":
+                st.error(metadata.get("error") or "Image generation failed.")
+            with st.container(horizontal=True):
+                st.metric("Image type", metadata.get("image_type", "-"), border=True)
+                st.metric("Version", metadata.get("version", "-"), border=True)
+                st.metric("Operation", str(metadata.get("operation", "-")).title(), border=True)
+                st.metric("Provider", metadata.get("provider", "-"), border=True)
+            st.write("**Model:**", metadata.get("model") or "-")
+            st.write("**Template:**", metadata.get("template_id") or "-")
+            st.write("**Reference IDs:**", metadata.get("reference_ids", []))
+            st.write("**Input roles:**", metadata.get("input_roles", []))
+            with st.expander("Prompt"):
+                st.write(metadata.get("generation_prompt", ""))
+            with st.expander("Metadata JSON"):
+                st.json(metadata)
+            fidelity_path = generated_dir / f"{output.stem}_fidelity.json" if output.name else None
+            fidelity = load_json(fidelity_path) if fidelity_path else {}
+            fidelity_status = fidelity.get("fidelity_status", metadata.get("fidelity_status", ""))
+            if fidelity_status == "pass":
+                st.success(f"Fidelity: PASS · Score {fidelity.get('score', metadata.get('fidelity_score', '-'))}")
+            elif fidelity_status == "failed":
+                st.error(f"Fidelity: FAIL · Score {fidelity.get('score', metadata.get('fidelity_score', '-'))}")
+            elif fidelity_status == "warning":
+                st.warning(f"Fidelity: WARNING · Score {fidelity.get('score', metadata.get('fidelity_score', '-'))}")
+            if fidelity:
+                st.write("**Added components:**", fidelity.get("added_components", []))
+                st.write("**Missing components:**", fidelity.get("missing_components", []))
+                st.write("**Duplicated components:**", fidelity.get("duplicated_components", []))
+                st.write("**Altered components:**", fidelity.get("altered_components", []))
+                with st.expander("Fidelity JSON"):
+                    st.json(fidelity)
+            content_path = generated_dir / f"{output.stem}_content.json" if output.name else None
+            content = load_json(content_path) if content_path else {}
+            content_status = content.get("content_status", metadata.get("content_status", ""))
+            if content_status == "pass":
+                st.success(f"Content: PASS · Score {content.get('score', metadata.get('content_score', '-'))}")
+            elif content_status == "failed":
+                st.error(f"Content: FAIL · Score {content.get('score', metadata.get('content_score', '-'))}")
+            elif content_status == "warning":
+                st.warning(f"Content: WARNING · Score {content.get('score', metadata.get('content_score', '-'))}")
+            if content:
+                st.write("**Detected text:**", content.get("detected_text", []))
+                st.write("**Unsupported claims:**", content.get("unsupported_claims", []))
+                st.write("**Foreign product terms:**", content.get("foreign_product_terms", []))
+                st.write("**Brand / model leakage:**", content.get("brand_or_model_leakage", []))
+                st.write("**Reference text leakage:**", content.get("reference_text_leakage", []))
+                with st.expander("Content Validation JSON"):
+                    st.json(content)
+            rating = metadata.get("user_rating")
+            if rating:
+                st.caption(f"Current rating: {rating}")
+            with st.container(horizontal=True):
+                if st.button(
+                    "Validate fidelity",
+                    key=f"fidelity_{product}_{metadata_path.name}",
+                    disabled=metadata.get("status") != "success" or not output.is_file(),
+                    icon=":material/fact_check:",
+                ):
+                    try:
+                        with st.spinner("Comparing generated image with the product source..."):
+                            validate_fidelity(product, output)
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Fidelity validation failed: {exc}")
+                if st.button(
+                    "Validate content",
+                    key=f"content_{product}_{metadata_path.name}",
+                    disabled=metadata.get("status") != "success" or not output.is_file(),
+                    icon=":material/policy:",
+                ):
+                    try:
+                        with st.spinner("Checking visible copy against approved evidence..."):
+                            validate_content(product, output)
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Content validation failed: {exc}")
+                if st.button(
+                    "👍 Keep",
+                    key=f"keep_{product}_{metadata_path.name}",
+                    disabled=metadata.get("status") != "success",
+                ):
+                    update_user_rating(product, metadata_path.name, "keep")
+                    st.rerun()
+                if st.button(
+                    "👎 Reject",
+                    key=f"reject_{product}_{metadata_path.name}",
+                    disabled=metadata.get("status") != "success",
+                ):
+                    update_user_rating(product, metadata_path.name, "reject")
+                    st.rerun()
+
+
 def render_design_studio():
     st.title("🎨 Design Studio")
     st.caption("Image → Gemini structural analysis → Design Profile → Design Memory")
@@ -603,6 +722,95 @@ def render_design_studio():
         if current_plan:
             st.subheader("Preview Generation Plan")
             show_generation_plan(current_plan)
+            st.subheader("Generate images")
+            tasks = current_plan.get("tasks", [])
+            task_ids = [task.get("task_id") for task in tasks if task.get("task_id")]
+            task_by_id = {task["task_id"]: task for task in tasks if task.get("task_id")}
+            defaults = [
+                task["task_id"] for task in tasks
+                if task.get("image_type") in {"hero", "feature"}
+            ][:2]
+            if any(
+                task_id not in task_ids
+                for task_id in st.session_state.get("design_image_tasks", [])
+            ):
+                st.session_state["design_image_tasks"] = defaults
+            selected_tasks = st.multiselect(
+                "Image tasks — maximum 2 per run",
+                task_ids,
+                default=defaults,
+                format_func=lambda value: (
+                    f"{task_by_id[value].get('image_type', 'image').title()} — {value}"
+                ),
+                key="design_image_tasks",
+            )
+            provider_options = ["mock", "gemini"]
+            configured_provider = os.getenv("DESIGN_IMAGE_PROVIDER", "mock").lower()
+            provider_index = (
+                provider_options.index(configured_provider)
+                if configured_provider in provider_options
+                else 0
+            )
+            design_provider = st.selectbox(
+                "Design Image Provider",
+                provider_options,
+                index=provider_index,
+                key="design_image_provider",
+            )
+            image_size = st.selectbox(
+                "Resolution",
+                ["1K", "2K"],
+                key="design_image_size",
+            )
+            if len(selected_tasks) > 2:
+                st.warning("Select at most two image tasks per run.")
+            for task_id in selected_tasks:
+                task = task_by_id[task_id]
+                with st.expander(f"Inputs for {task.get('image_type', 'image').title()}"):
+                    source = Path(task.get("source_product_image", ""))
+                    st.markdown("**PRODUCT IMAGE — identity source**")
+                    if source.is_file():
+                        st.image(source, width=240)
+                    st.markdown("**TEMPLATE — design language only**")
+                    template_record = record_by_id.get(
+                        current_brief.get("template", {}).get("template_id")
+                    )
+                    template_source = template_record.get("source_path") if template_record else None
+                    if template_source and Path(template_source).is_file():
+                        st.image(template_source, width=240)
+                    else:
+                        st.caption("Template source unavailable; mode fallback rules apply.")
+                    st.markdown("**REFERENCES — composition and presentation only**")
+                    details = current_brief.get("references", {}).get("visual_summaries", {})
+                    for reference_id in task.get("reference_ids_used", [])[:3]:
+                        reference = details.get(reference_id, {})
+                        local_image = Path(reference.get("local_image", ""))
+                        st.write(reference_id)
+                        if local_image.is_file():
+                            st.image(local_image, width=180)
+                    st.markdown("↓ **Generated result**")
+            if st.button(
+                "Generate Selected",
+                type="primary",
+                width="stretch",
+                disabled=not selected_tasks or len(selected_tasks) > 2,
+                key=f"generate_design_images_{design_product}",
+            ):
+                with st.spinner("Generating selected Design Studio images…"):
+                    results = execute_selected_tasks(
+                        design_product,
+                        selected_tasks,
+                        provider_name=design_provider,
+                        image_size=image_size,
+                    )
+                successes = sum(item.get("status") == "success" for item in results)
+                failures = len(results) - successes
+                if successes:
+                    st.success(f"Generated {successes} image(s).")
+                if failures:
+                    st.warning(f"{failures} image task(s) failed; successful outputs were preserved.")
+                st.rerun()
+            show_generated_design_images(design_product)
 
     st.subheader("Design Template Library")
     if not records:
