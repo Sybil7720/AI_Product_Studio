@@ -11,7 +11,6 @@ from agents.design_template_agent import learn_template, load_template_records
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
-from agents.reference_ranker_agent import rank_references
 from agents.reference_search_agent import search_references
 from agents.registry_loader import load_agents
 from agents.task_manager import create_task, finish_task
@@ -477,6 +476,13 @@ def show_reference_cards(references):
     for reference in references:
         with st.container(border=True):
             st.subheader(reference.get("title") or "Untitled reference")
+            st.badge(reference.get("platform") or "Unknown source")
+            remote_image = reference.get("thumbnail_url") or reference.get("image_url")
+            if remote_image and str(remote_image).startswith(("https://", "http://")):
+                try:
+                    st.image(remote_image, width=240)
+                except Exception:
+                    st.caption("Remote preview unavailable.")
             with st.container(horizontal=True):
                 st.metric("Platform", reference.get("platform") or "-", border=True)
                 st.metric("Match", reference.get("match_type") or "-", border=True)
@@ -487,10 +493,6 @@ def show_reference_cards(references):
             st.write("**Brand:**", reference.get("brand") or "-")
             st.write("**Rating:**", reference.get("rating") if reference.get("rating") is not None else "-")
             st.write("**Reviews:**", reference.get("reviews") if reference.get("reviews") is not None else "-")
-            if reference.get("thumbnail_url"):
-                st.write("**Thumbnail:**", reference["thumbnail_url"])
-            if reference.get("image_url"):
-                st.write("**Image URL:**", reference["image_url"])
             if reference.get("url"):
                 st.link_button("Open source", reference["url"])
 
@@ -502,7 +504,7 @@ def render_references_workspace(product):
     reference_dir = base / "references"
 
     st.title("🔎 References")
-    st.caption("Deterministic query, mock search, and ranking foundation")
+    st.caption("Product image search, Shopping discovery, and deterministic ranking")
 
     with st.container(border=True):
         st.subheader(identity.get("name_en") or product)
@@ -520,10 +522,8 @@ def render_references_workspace(product):
             try:
                 with st.spinner("Building multilingual queries…"):
                     generate_queries(product)
-                with st.spinner("Searching mock reference sources…"):
+                with st.spinner("Uploading the product image and searching references…"):
                     search_references(product)
-                with st.spinner("Ranking references…"):
-                    rank_references(product)
             except Exception as exc:
                 st.error(f"Reference Library failed: {exc}")
             else:
@@ -532,10 +532,41 @@ def render_references_workspace(product):
     queries_data = load_json(reference_dir / "search_queries.json")
     references_data = load_json(reference_dir / "references.json")
     ranked_data = load_json(reference_dir / "ranked.json")
+    provider_status = load_json(reference_dir / "provider_status.json")
 
     if not queries_data:
-        st.info("Build the Reference Library to create queries and ranked mock results.")
+        st.info("Build the Reference Library to create queries and ranked results.")
         return
+
+    if provider_status:
+        st.subheader("Provider status")
+        with st.container(horizontal=True):
+            st.metric("Provider", provider_status.get("provider") or "-", border=True)
+            st.metric("Status", provider_status.get("status") or "-", border=True)
+            st.metric(
+                "References",
+                provider_status.get("counts", {}).get("after_dedup", len(references_data.get("references", []))),
+                border=True,
+            )
+            st.metric(
+                "Before dedup",
+                provider_status.get("counts", {}).get("before_dedup", "-"),
+                border=True,
+            )
+        for key, label in (("hosting", "Cloudinary"), ("lens", "Google Lens"), ("shopping", "Google Shopping")):
+            stage = provider_status.get(key, {})
+            with st.expander(f"{label}: {stage.get('status', 'unknown')}"):
+                st.write("**Requests:**", stage.get("requests", 0))
+                if key == "hosting" and stage.get("url"):
+                    st.write("**HTTPS image URL:**", stage["url"])
+                if stage.get("counts"):
+                    st.json(stage["counts"])
+                if stage.get("queries"):
+                    st.json(stage["queries"])
+                if stage.get("error"):
+                    st.warning(stage["error"])
+        if provider_status.get("error"):
+            st.warning(provider_status["error"])
 
     st.subheader("Search queries")
     query_groups = queries_data.get("queries", {})

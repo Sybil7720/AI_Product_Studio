@@ -1,5 +1,32 @@
+import hashlib
 import os
+import re
 from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+load_dotenv()
+
+
+def _product_slug(image_path):
+    parts = image_path.resolve().parts
+    try:
+        product = parts[parts.index("products") + 1]
+    except (ValueError, IndexError):
+        product = image_path.parent.name
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", product).strip("-").lower()
+    return slug or "product"
+
+
+def _failed(error):
+    return {
+        "url": "",
+        "provider": "cloudinary",
+        "expires_at": "",
+        "status": "failed",
+        "error": str(error),
+    }
 
 
 def upload_image(image_path):
@@ -10,50 +37,36 @@ def upload_image(image_path):
         "api_secret": os.getenv("CLOUDINARY_API_SECRET"),
     }
     if not image_path.exists() or not image_path.is_file():
-        return {
-            "url": "",
-            "provider": "cloudinary",
-            "expires_at": "",
-            "status": "failed",
-        }
+        return _failed(f"Image not found: {image_path}")
     if not all(credentials.values()):
-        return {
-            "url": "",
-            "provider": "cloudinary",
-            "expires_at": "",
-            "status": "failed",
-        }
+        return _failed("Cloudinary credentials missing")
 
     try:
         import cloudinary
         import cloudinary.uploader
     except ImportError:
-        return {
-            "url": "",
-            "provider": "cloudinary",
-            "expires_at": "",
-            "status": "failed",
-        }
+        return _failed("Cloudinary SDK is not installed")
 
     try:
+        digest = hashlib.sha256(image_path.read_bytes()).hexdigest()
+        public_id = f"ai_product_studio/references/{_product_slug(image_path)}/{digest}"
         cloudinary.config(**credentials, secure=True)
         response = cloudinary.uploader.upload(
             str(image_path),
-            folder="ai_product_studio/references",
+            public_id=public_id,
+            overwrite=True,
             resource_type="image",
         )
-    except Exception:
-        return {
-            "url": "",
-            "provider": "cloudinary",
-            "expires_at": "",
-            "status": "failed",
-        }
+    except Exception as exc:
+        return _failed(exc)
 
     url = response.get("secure_url", "")
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return _failed("Cloudinary did not return an HTTPS URL")
     return {
         "url": url,
         "provider": "cloudinary",
         "expires_at": "",
-        "status": "success" if url else "failed",
+        "status": "success",
+        "error": "",
     }
