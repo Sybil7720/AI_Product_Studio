@@ -18,6 +18,17 @@ INSTALLATION_TERMS = {
     "install", "installation", "mount", "mounted", "assemble", "assembly",
     "adhesive", "attach", "plug-in", "wall-mounted",
 }
+EXECUTABLE_PREFERENCE_SIGNALS = {
+    "Clean composition",
+    "Product focus",
+    "Too busy",
+    "Too empty",
+    "Product too small",
+    "Product too large",
+    "Template inheritance too weak",
+    "Reference influence too strong",
+}
+INSUFFICIENT_DIRECTION_SIGNALS = {"Layout", "Color", "Typography", "Style mismatch", "Other"}
 
 
 def _tokens(values):
@@ -153,14 +164,142 @@ def _purpose(image_type):
     }[image_type]
 
 
+def _decision(signal, task_id, image_type, mode):
+    base = {
+        "signal": signal["value"],
+        "source": signal["source"],
+        "count": signal["count"],
+        "support": signal["support"],
+        "task_id": task_id,
+    }
+    value = signal["value"]
+    if value in INSUFFICIENT_DIRECTION_SIGNALS:
+        return None, {**base, "reason": "insufficient directional information"}
+    if value not in EXECUTABLE_PREFERENCE_SIGNALS:
+        return None, {**base, "reason": "no safe planning mapping exists for this signal"}
+    if value == "Too empty" and mode == "template_strict":
+        return None, {
+            **base,
+            "target": "composition",
+            "reason": "template_strict layout and negative-space rules have higher priority",
+        }
+    if value == "Template inheritance too weak" and mode == "template_strict":
+        return None, {
+            **base,
+            "target": "typography_direction",
+            "reason": "template_strict already enforces the selected template at higher priority",
+        }
+    if value == "Reference influence too strong" and mode == "template_strict":
+        return None, {
+            **base,
+            "target": "composition",
+            "reason": "template_strict already limits references to a supporting role",
+        }
+
+    mappings = {
+        "Clean composition": (
+            "composition", "reduce secondary decorative elements and visual noise",
+            "compatible with the task purpose without changing product or content evidence",
+        ),
+        "Product focus": (
+            "product_placement",
+            "slightly improve product visibility without changing the task purpose"
+            if image_type == "lifestyle"
+            else "increase product prominence within the existing composition",
+            "preserves the lifestyle scene objective" if image_type == "lifestyle"
+            else "compatible with the current task purpose",
+        ),
+        "Too busy": (
+            "background", "reduce background and supporting-element density",
+            "reduces visual noise without changing product facts",
+        ),
+        "Too empty": (
+            "background", "add a small number of supporting visual elements",
+            "current mode permits a soft density adjustment",
+        ),
+        "Product too small": (
+            "product_placement", "moderately increase product visual prominence",
+            "changes framing only and preserves real product proportions",
+        ),
+        "Product too large": (
+            "composition", "increase breathing room around the product",
+            "changes surrounding space only and preserves real product proportions",
+        ),
+        "Template inheritance too weak": (
+            "typography_direction", "strengthen template spacing, accent, and typography character",
+            "applies template visual cues without changing the selected mode or template",
+        ),
+        "Reference influence too strong": (
+            "composition",
+            "reduce single-reference copying, emphasize multi-reference synthesis, and remove unnecessary decoration",
+            "preserves reference_driven priority" if mode == "reference_driven"
+            else "reduces direct reference dominance without changing selected references",
+        ),
+    }
+    target, effect, reason = mappings[value]
+    return {**base, "target": target, "effect": effect, "reason": reason}, None
+
+
+def _preference_decisions(brief, task_id, image_type):
+    context = brief.get("preference_context")
+    if not context:
+        return [], []
+    applied = []
+    ignored = []
+    for signal in context.get("signals", []):
+        base = {
+            "signal": signal.get("value", ""),
+            "source": signal.get("source", ""),
+            "count": signal.get("count", 0),
+            "support": signal.get("support", 0),
+            "task_id": task_id,
+        }
+        if signal.get("source") in {
+            "preferred.design_modes", "preferred.templates", "preferred.image_types"
+        }:
+            ignored.append({**base, "reason": "explicit user selection has higher priority"})
+            continue
+        if not context.get("eligible"):
+            ignored.append({**base, "reason": "trend_status is early_signal; preferences are observed but not applied"})
+            continue
+        if signal.get("support", 0) < 2:
+            ignored.append({**base, "reason": "support is below the minimum application threshold of 2"})
+            continue
+        adjustment, rejection = _decision(signal, task_id, image_type, brief["design_mode"])
+        if adjustment:
+            applied.append(adjustment)
+        else:
+            ignored.append(rejection)
+    return applied, ignored
+
+
+def _apply_adjustments(directions, adjustments):
+    updated = dict(directions)
+    for adjustment in adjustments:
+        target = adjustment["target"]
+        if target not in updated:
+            continue
+        updated[target] = f"{updated[target]}; preference hint: {adjustment['effect']}"
+    return updated
+
+
 def build_generation_plan(brief):
     fidelity = brief.get("product_fidelity", {})
     template = brief.get("template", {})
     ratio = template.get("layout", {}).get("canvas_ratio", "unknown")
     tasks = []
+    all_adjustments = []
+    all_ignored = []
     for priority, image_type in enumerate(_applicable_types(brief), start=1):
+        task_id = f"{brief['product']}_{image_type}_{priority:02d}"
         reference_ids, fallback = _reference_ids(brief, image_type)
         directions = _mode_directions(brief, image_type, reference_ids)
+        adjustments, ignored = _preference_decisions(brief, task_id, image_type)
+        directions = _apply_adjustments(directions, adjustments)
+        for index, adjustment in enumerate(adjustments, start=1):
+            adjustment["adjustment_id"] = f"{task_id}_preference_{index:02d}"
+        all_adjustments.extend(adjustments)
+        all_ignored.extend(ignored)
         selling_points = _task_selling_points(brief, image_type)
         operation = "edit"
         fidelity_text = (
@@ -189,7 +328,7 @@ def build_generation_plan(brief):
         ]
         tasks.append(
             {
-                "task_id": f"{brief['product']}_{image_type}_{priority:02d}",
+                "task_id": task_id,
                 "image_type": image_type,
                 "operation": operation,
                 "operation_reason": "Product fidelity requires editing from the current real product image.",
@@ -214,6 +353,7 @@ def build_generation_plan(brief):
                     fidelity_text,
                     "Change only background, layout, lighting treatment, supporting graphics, and verified text.",
                     directions["reference_role"],
+                    *[f"Preference hint: {item['effect']}" for item in adjustments],
                 ],
                 "negative_constraints": [
                     *brief.get("product_fidelity", {}).get("forbidden_changes", []),
@@ -223,9 +363,13 @@ def build_generation_plan(brief):
                 ],
                 "product_fidelity": fidelity,
                 "evidence": evidence,
+                **(
+                    {"preference_adjustment_ids": [item["adjustment_id"] for item in adjustments]}
+                    if adjustments else {}
+                ),
             }
         )
-    return {
+    plan = {
         "schema_version": SCHEMA_VERSION,
         "product": brief["product"],
         "created_at": datetime.now().isoformat(),
@@ -239,6 +383,18 @@ def build_generation_plan(brief):
         },
         "tasks": tasks,
     }
+    preference_context = brief.get("preference_context")
+    if preference_context:
+        plan["preference_context"] = {
+            "status": preference_context.get("status", "early_signal"),
+            "sample_size": preference_context.get("sample_size", 0),
+            "minimum_samples": preference_context.get("minimum_samples", 3),
+            "applied": bool(all_adjustments),
+            "signals": preference_context.get("signals", []),
+            "ignored_signals": all_ignored,
+            "adjustments": all_adjustments,
+        }
+    return plan
 
 
 def save_generation_plan(product, plan):

@@ -30,6 +30,14 @@ MODE_POLICIES = {
         "reference_policy": "synthesize_multiple_references_and_never_copy_one_reference_literally",
     },
 }
+PREFERENCES_PATH = Path("designs/memory/design_preferences.json")
+PREFERENCE_SOURCES = (
+    ("preferred", "user_tags"),
+    ("avoid", "user_tags"),
+    ("preferred", "design_modes"),
+    ("preferred", "templates"),
+    ("preferred", "image_types"),
+)
 
 
 def _load_json(path):
@@ -70,6 +78,62 @@ def _text_list(values):
         if isinstance(value, str) and value.strip() and value.strip().lower() != "unknown":
             result.append(value.strip())
     return result
+
+
+def _preference_context(preferences=None):
+    if preferences is None:
+        if not PREFERENCES_PATH.exists():
+            return None
+        preferences = _load_json(PREFERENCES_PATH)
+    if preferences.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError("Unsupported Design Preferences schema_version")
+    status = preferences.get("trend_status", "early_signal")
+    if status not in {"early_signal", "established"}:
+        raise ValueError(f"Invalid Design Preferences trend_status: {status}")
+    sample_size = preferences.get("sample_size", 0)
+    minimum_samples = preferences.get("minimum_samples", 3)
+    if not isinstance(sample_size, int) or sample_size < 0:
+        raise ValueError("Design Preferences sample_size must be a non-negative integer")
+    if not isinstance(minimum_samples, int) or minimum_samples < 1:
+        raise ValueError("Design Preferences minimum_samples must be a positive integer")
+    signals = []
+    for group, key in PREFERENCE_SOURCES:
+        values = preferences.get(group, {}).get(key, [])
+        if not isinstance(values, list):
+            raise ValueError(f"Design Preferences {group}.{key} must be a list")
+        for item in values:
+            if not isinstance(item, dict):
+                raise ValueError(f"Invalid Design Preference signal in {group}.{key}")
+            value = str(item.get("value", "")).strip()
+            count = item.get("count", 0)
+            support = item.get("support", 0)
+            if not value or not isinstance(count, int) or count < 0:
+                raise ValueError(f"Invalid Design Preference count in {group}.{key}")
+            if not isinstance(support, int) or support < 0:
+                raise ValueError(f"Invalid Design Preference support in {group}.{key}")
+            signals.append(
+                {
+                    "value": value,
+                    "source": f"{group}.{key}",
+                    "count": count,
+                    "support": support,
+                }
+            )
+    if not signals:
+        return None
+    signals.sort(
+        key=lambda item: (
+            item["source"], -item["support"], -item["count"], item["value"].casefold()
+        )
+    )
+    return {
+        "status": status,
+        "sample_size": sample_size,
+        "minimum_samples": minimum_samples,
+        "source": str(PREFERENCES_PATH),
+        "eligible": status == "established" and sample_size >= minimum_samples,
+        "signals": signals,
+    }
 
 
 def _selling_points(profile, strategy):
@@ -154,7 +218,7 @@ def _reference_context(selected):
     }
 
 
-def build_design_brief(product, template_id, design_mode):
+def build_design_brief(product, template_id, design_mode, preferences=None):
     if design_mode not in DESIGN_MODES:
         raise ValueError(f"Unsupported design mode: {design_mode}")
     root = _product_root(product)
@@ -190,7 +254,7 @@ def build_design_brief(product, template_id, design_mode):
     if strategy:
         evidence.append({"field": "strategy_checked", "source": str(strategy_path)})
 
-    return {
+    brief = {
         "schema_version": SCHEMA_VERSION,
         "product": product,
         "created_at": datetime.now().isoformat(),
@@ -239,6 +303,13 @@ def build_design_brief(product, template_id, design_mode):
             "Do not infer hidden product features or performance claims.",
         ],
     }
+    preference_context = _preference_context(preferences)
+    if preference_context:
+        brief["preference_context"] = preference_context
+        brief["evidence"].append(
+            {"field": "preference_context", "source": preference_context["source"]}
+        )
+    return brief
 
 
 def save_design_brief(product, brief):

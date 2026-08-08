@@ -425,6 +425,19 @@ def show_design_template(record):
 
 def show_generation_plan(plan):
     st.info("Planning only — no image has been generated yet.")
+    preference_context = plan.get("preference_context")
+    if preference_context:
+        st.subheader("Preference context")
+        with st.container(horizontal=True):
+            st.metric("Trend status", preference_context.get("status", "-"), border=True)
+            st.metric("Sample size", preference_context.get("sample_size", 0), border=True)
+            st.metric("Applied", "Yes" if preference_context.get("applied") else "No", border=True)
+        if preference_context.get("status") == "early_signal":
+            st.info("Preferences observed but not applied yet.")
+        with st.expander("Applied signals and task adjustments"):
+            st.json(preference_context.get("adjustments", []))
+        with st.expander("Ignored preference signals"):
+            st.json(preference_context.get("ignored_signals", []))
     tasks = plan.get("tasks", [])
     if not tasks:
         st.warning("No applicable image tasks were planned from the available evidence.")
@@ -450,6 +463,9 @@ def show_generation_plan(plan):
                 st.write("No verified selling points assigned.")
             st.write("**Template rules:**", task.get("template_rules_used", []))
             st.write("**References:**", task.get("reference_ids_used", []))
+            task_adjustments = task.get("preference_adjustment_ids", [])
+            if task_adjustments:
+                st.write("**Preference adjustments:**", task_adjustments)
             if task.get("reference_fallback_used"):
                 st.caption("Category references unavailable; Top Overall fallback was used.")
             with st.expander("Generation prompt"):
