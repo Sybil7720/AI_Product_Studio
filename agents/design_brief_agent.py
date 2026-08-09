@@ -1,8 +1,10 @@
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
 from .product_context import get_product, set_product
+from .utils import parse_front_matter
 
 
 SCHEMA_VERSION = "2.0"
@@ -38,6 +40,23 @@ PREFERENCE_SOURCES = (
     ("preferred", "templates"),
     ("preferred", "image_types"),
 )
+PRODUCT_EVIDENCE_FIELDS = (
+    "materials", "dimensions", "installation", "compatibility",
+    "package_contents", "usage_contexts", "visible_details",
+)
+SPEC_ALIASES = {
+    "materials": ("material", "materials"),
+    "dimensions": ("size", "dimension", "dimensions"),
+    "installation": ("installation", "installation_method", "mounting", "assembly"),
+    "compatibility": ("vehicle", "vehicles", "compatibility", "fitment", "models"),
+    "package_contents": ("package_contents", "package_includes", "included_items"),
+    "usage_contexts": ("usage", "scene", "usage_context", "use_case", "use_cases"),
+    "visible_details": ("visible_details", "visible_components", "accessories", "interfaces"),
+}
+PROFILE_ALIASES = {
+    key: aliases for key, aliases in SPEC_ALIASES.items() if key != "materials"
+}
+FINISH_MARKERS = ("pattern", "texture", "finish", "look", "appearance")
 
 
 def _load_json(path):
@@ -78,6 +97,129 @@ def _text_list(values):
         if isinstance(value, str) and value.strip() and value.strip().lower() != "unknown":
             result.append(value.strip())
     return result
+
+
+def _values(value):
+    if isinstance(value, bool):
+        return []
+    if isinstance(value, str) and value.strip().lower() in {"unknown", "none", "n/a", "null"}:
+        return []
+    if isinstance(value, (str, int, float)) and str(value).strip():
+        return [value]
+    if isinstance(value, list):
+        result = []
+        for item in value:
+            if isinstance(item, bool) or not isinstance(item, (str, int, float)):
+                continue
+            if not str(item).strip() or str(item).strip().lower() in {"unknown", "none", "n/a", "null"}:
+                continue
+            result.append(item)
+        return result
+    return []
+
+
+def _safe_finish(value):
+    parts = re.split(r"\s*/\s*|\s+with\s+", str(value), flags=re.IGNORECASE)
+    selected = next(
+        (part for part in parts if any(marker in part.lower() for marker in FINISH_MARKERS)),
+        str(value),
+    )
+    selected = re.sub(r"\b(real|genuine|authentic)\b", "", selected, flags=re.IGNORECASE)
+    selected = re.sub(r"\bdesign\b", "", selected, flags=re.IGNORECASE)
+    return " ".join(selected.split()).strip(" -/")
+
+
+def _evidence(value, source, level, confidence, **extra):
+    return {
+        "value": value,
+        "source": str(source),
+        "source_level": level,
+        "confidence": confidence,
+        **extra,
+    }
+
+
+def _append_unique(collection, item):
+    key = json.dumps(item, ensure_ascii=False, sort_keys=True)
+    if key not in {json.dumps(existing, ensure_ascii=False, sort_keys=True) for existing in collection}:
+        collection.append(item)
+
+
+def _product_evidence(root, profile, profile_path):
+    evidence = {key: [] for key in PRODUCT_EVIDENCE_FIELDS}
+    spec_path = root / "spec.md"
+    spec = {}
+    if spec_path.exists():
+        parsed, _ = parse_front_matter(spec_path.read_text(encoding="utf-8"))
+        spec = parsed if isinstance(parsed, dict) else {}
+    for field, aliases in SPEC_ALIASES.items():
+        for alias in aliases:
+            for value in _values(spec.get(alias)):
+                extra = {"kind": "base_material"} if field == "materials" else {}
+                _append_unique(
+                    evidence[field],
+                    _evidence(value, f"{spec_path}#front_matter.{alias}", 1, "high", **extra),
+                )
+
+    for value in _text_list(profile.get("materials")):
+        lower = value.lower()
+        if " with " in lower and any(marker in lower for marker in FINISH_MARKERS):
+            base, finish = re.split(r"\s+with\s+", value, maxsplit=1, flags=re.IGNORECASE)
+            _append_unique(
+                evidence["materials"],
+                _evidence(base, f"{profile_path}#materials", 2, "medium", kind="base_material"),
+            )
+            _append_unique(
+                evidence["materials"],
+                _evidence(
+                    finish, f"{profile_path}#materials", 2, "medium",
+                    kind="finish", safe_value=_safe_finish(finish),
+                ),
+            )
+        elif any(marker in lower for marker in FINISH_MARKERS):
+            _append_unique(
+                evidence["materials"],
+                _evidence(
+                    value, f"{profile_path}#materials", 2, "medium",
+                    kind="finish", safe_value=_safe_finish(value),
+                ),
+            )
+        else:
+            _append_unique(
+                evidence["materials"],
+                _evidence(value, f"{profile_path}#materials", 2, "medium", kind="base_material"),
+            )
+
+    for feature in _text_list(profile.get("features")):
+        if any(marker in feature.lower() for marker in FINISH_MARKERS):
+            _append_unique(
+                evidence["materials"],
+                _evidence(
+                    feature, f"{profile_path}#features", 2, "medium",
+                    kind="finish", safe_value=_safe_finish(feature),
+                ),
+            )
+        if _tokens_for_evidence(feature) & {
+            "install", "installation", "mount", "mounted", "mounting",
+            "adhesive", "clip", "clips", "screw", "screws", "assembly", "assemble",
+        }:
+            _append_unique(
+                evidence["installation"],
+                _evidence(feature, f"{profile_path}#features", 2, "medium"),
+            )
+
+    for field, aliases in PROFILE_ALIASES.items():
+        for alias in aliases:
+            for value in _values(profile.get(alias)):
+                _append_unique(
+                    evidence[field],
+                    _evidence(value, f"{profile_path}#{alias}", 2, "medium"),
+                )
+    return evidence
+
+
+def _tokens_for_evidence(value):
+    return set(re.findall(r"[a-z0-9-]+", str(value).lower()))
 
 
 def _preference_context(preferences=None):
@@ -244,6 +386,7 @@ def build_design_brief(product, template_id, design_mode, preferences=None):
         raise FileNotFoundError(f"Missing source product image: {source_path}")
     selling_points = _selling_points(profile, strategy)
     references = _reference_context(selected)
+    product_evidence = _product_evidence(root, profile, profile_path)
     mode_policy = MODE_POLICIES[design_mode]
 
     evidence = [
@@ -267,6 +410,7 @@ def build_design_brief(product, template_id, design_mode, preferences=None):
             "features": _text_list(profile.get("features")),
         },
         "source_image": source_image,
+        "product_evidence": product_evidence,
         "design_mode": design_mode,
         "mode_policy": mode_policy,
         "template": {

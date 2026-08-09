@@ -14,10 +14,35 @@ from .product_context import get_product, set_product
 
 SCHEMA_VERSION = "2.0"
 MAX_REFERENCES_PER_TASK = 3
+MAX_IMAGE_TASKS = 7
+IMAGE_TYPE_ORDER = (
+    "hero", "feature", "detail", "material", "dimension", "package_contents",
+    "installation", "lifestyle", "compatibility", "comparison",
+)
+ECOMMERCE_PRIORITY = {
+    image_type: priority for priority, image_type in enumerate(IMAGE_TYPE_ORDER)
+}
 INSTALLATION_TERMS = {
     "install", "installation", "mount", "mounted", "assemble", "assembly",
     "adhesive", "attach", "plug-in", "wall-mounted",
 }
+INSTALLATION_TERMS.update({"mounting", "adhesive", "clip", "clips", "screw", "screws"})
+STRUCTURAL_TERMS = {
+    "nozzle", "nozzles", "button", "buttons", "port", "ports", "connector",
+    "cable", "filter", "filters", "brush", "attachment", "attachments", "handle",
+    "interface", "interfaces", "opening", "openings", "seam", "texture", "surface",
+}
+LOW_INFORMATION_MATERIALS = {
+    "plastic", "synthetic material", "synthetic", "mixed material", "unknown",
+    "generic material",
+}
+CATEGORY_USAGE = (
+    ({"vacuum", "cleaner", "cleaners"}, "generic cleaning environment supported by product category"),
+    ({"automotive", "vehicle", "car"}, "generic vehicle environment supported by product category"),
+    ({"kitchen", "cookware"}, "generic kitchen environment supported by product category"),
+    ({"furniture", "home"}, "generic home environment supported by product category"),
+    ({"pet", "pets"}, "generic pet-care environment supported by product category"),
+)
 EXECUTABLE_PREFERENCE_SIGNALS = {
     "Clean composition",
     "Product focus",
@@ -36,38 +61,188 @@ def _tokens(values):
     return set(re.findall(r"[a-z0-9-]+", text))
 
 
-def _applicable_types(brief):
-    context = brief.get("product_context", {})
-    features = context.get("features", [])
-    materials = context.get("materials", [])
+def _reference_evidence(brief, image_type):
     references = brief.get("references", {})
-    image_types = ["hero"]
-    if features:
-        image_types.append("feature")
-        image_types.append("detail")
-    elif references.get("detail"):
-        image_types.append("detail")
-    if materials:
-        image_types.append("material")
-    if _tokens(features) & INSTALLATION_TERMS or references.get("installation"):
-        image_types.append("installation")
-    if references.get("lifestyle"):
-        image_types.append("lifestyle")
-    return image_types
+    details = references.get("visual_summaries", {})
+    ids = list(references.get(image_type, []))
+    if image_type in {"feature", "comparison"}:
+        ids.extend(
+            reference_id for reference_id, item in details.items()
+            if image_type in item.get("useful_for", [])
+        )
+    result = []
+    for reference_id in dict.fromkeys(ids):
+        result.append({
+            "value": reference_id,
+            "source": f"selected_references.useful_for.{image_type}",
+            "source_level": 4,
+            "confidence": "low",
+            "role": "visual_expression_only",
+        })
+    return result
+
+
+def _specific_materials(brief):
+    materials = brief.get("product_evidence", {}).get("materials", [])
+    bases = [item for item in materials if item.get("kind") == "base_material"]
+    level_one = [item for item in bases if item.get("source_level") == 1]
+    if level_one:
+        bases = level_one
+    bases = [
+        item for item in bases
+        if str(item.get("value", "")).strip().lower() not in LOW_INFORMATION_MATERIALS
+    ]
+    finishes = [
+        item for item in materials
+        if item.get("kind") == "finish"
+        and str(item.get("safe_value", "")).strip()
+        and not str(item.get("safe_value", "")).strip().lower().startswith(("unknown", "generic"))
+    ]
+    return bases + finishes
+
+
+def _numeric_dimensions(brief):
+    return [
+        item for item in brief.get("product_evidence", {}).get("dimensions", [])
+        if re.search(r"\d", str(item.get("value", "")))
+        and (
+            re.search(r"(?:mm|cm|m|in|inch|inches|ft)\b", str(item.get("value", "")), re.I)
+            or len(re.findall(r"\d+(?:\.\d+)?", str(item.get("value", "")))) >= 2
+        )
+    ]
+
+
+def _category_usage(brief):
+    category = brief.get("product_context", {}).get("category", "")
+    tokens = _tokens([category])
+    for required, reason in CATEGORY_USAGE:
+        if tokens & required:
+            return {
+                "value": reason,
+                "source": "product_profile.category",
+                "source_level": 2,
+                "confidence": "medium",
+            }
+    return None
+
+
+def _entry(image_type, applicable, evidence, reason):
+    if not applicable:
+        confidence = "high" if reason.startswith("no ") else "low"
+    else:
+        level = min((item.get("source_level", 4) for item in evidence), default=4)
+        confidence = "high" if level <= 1 or image_type == "hero" else "medium" if level <= 3 else "low"
+    return {
+        "image_type": image_type,
+        "applicable": applicable,
+        "confidence": confidence,
+        "evidence": evidence,
+        "reason": reason,
+        "selected_for_plan": False,
+        "selection_reason": "not applicable" if not applicable else "pending deterministic selection",
+    }
+
+
+def _applicability_matrix(brief):
+    context = brief.get("product_context", {})
+    product_evidence = brief.get("product_evidence", {})
+    selling_points = brief.get("selling_points", [])
+    source = Path(brief.get("source_image", ""))
+    if not source.is_absolute():
+        source = source.resolve()
+    source_evidence = [{
+        "value": str(source), "source": "design_brief.source_image",
+        "source_level": 3, "confidence": "high",
+    }] if source.is_file() else []
+    feature_evidence = [
+        {
+            "value": point.get("text", ""), "source": point.get("source", ""),
+            "source_level": 2, "confidence": point.get("confidence", "medium"),
+        }
+        for point in selling_points if point.get("text")
+    ]
+    structural = list(product_evidence.get("visible_details", []))
+    structural.extend(
+        item for item in feature_evidence if _tokens([item.get("value", "")]) & STRUCTURAL_TERMS
+    )
+    detail_references = _reference_evidence(brief, "detail")
+    materials = _specific_materials(brief)
+    usage = list(product_evidence.get("usage_contexts", []))
+    category_usage = _category_usage(brief)
+    if category_usage:
+        usage.append(category_usage)
+    lifestyle_references = _reference_evidence(brief, "lifestyle")
+    installation = list(product_evidence.get("installation", []))
+    dimensions = _numeric_dimensions(brief)
+    compatibility = list(product_evidence.get("compatibility", []))
+    package_contents = list(product_evidence.get("package_contents", []))
+    comparison = [
+        item for item in feature_evidence
+        if re.search(
+            r"\b(before\s*(?:/|and|&|-)?\s*after|compared\s+(?:with|to)|versus|vs\.?)",
+            str(item["value"]), re.I,
+        )
+    ]
+    matrix = [
+        _entry("hero", bool(source_evidence), source_evidence,
+               "source product image exists" if source_evidence else "no source product image"),
+        _entry("feature", bool(feature_evidence), feature_evidence,
+               "evidence-backed selling points are available" if feature_evidence else "no evidence-backed feature or selling point"),
+        _entry("detail", bool(structural or detail_references), structural + detail_references,
+               "visible/structural evidence or detail visual reference is available"
+               if structural or detail_references else "no visible structural detail, close-up feature, or detail reference"),
+        _entry("material", bool(materials), materials,
+               "specific material evidence is available" if materials else "no specific material evidence beyond low-information material labels"),
+        _entry("dimension", bool(dimensions), dimensions,
+               "explicit numeric dimensions are available" if dimensions else "no explicit numeric dimension evidence"),
+        _entry("package_contents", bool(package_contents), package_contents,
+               "structured package contents are available" if package_contents else "no structured package contents evidence"),
+        _entry("installation", bool(installation), installation,
+               "verified installation requirement or method is available" if installation else "no verified installation requirement or method"),
+        _entry("lifestyle", bool(usage), usage + lifestyle_references,
+               "product facts support a conservative usage environment"
+               if usage else "no explicit or category-supported usage context"),
+        _entry("compatibility", bool(compatibility), compatibility,
+               "explicit compatibility or fitment evidence is available" if compatibility else "no explicit compatibility or fitment evidence"),
+        _entry("comparison", bool(comparison), comparison + _reference_evidence(brief, "comparison"),
+               "verified before/after or documented comparison evidence is available"
+               if comparison else "no verified comparison evidence"),
+    ]
+    applicable = [item for item in matrix if item["applicable"]]
+    ranked = sorted(
+        applicable,
+        key=lambda item: (
+            0 if item["image_type"] == "hero" else 1,
+            min((e.get("source_level", 4) for e in item["evidence"]), default=4),
+            ECOMMERCE_PRIORITY[item["image_type"]],
+        ),
+    )
+    selected_types = {item["image_type"] for item in ranked[:MAX_IMAGE_TASKS]}
+    for item in applicable:
+        item["selected_for_plan"] = item["image_type"] in selected_types
+        item["selection_reason"] = (
+            "selected by evidence strength and ecommerce usefulness"
+            if item["selected_for_plan"]
+            else f"not selected because the deterministic {MAX_IMAGE_TASKS}-task limit was reached"
+        )
+    by_type = {item["image_type"]: item for item in matrix}
+    return [by_type[image_type] for image_type in IMAGE_TYPE_ORDER]
 
 
 def _reference_ids(brief, image_type):
     references = brief.get("references", {})
     details = references.get("visual_summaries", {})
     fallback = False
-    if image_type == "feature":
+    if image_type in {"feature", "comparison"}:
         direct = [
             reference_id
             for reference_id, item in details.items()
-            if "feature" in item.get("useful_for", [])
+            if image_type in item.get("useful_for", [])
         ]
     else:
         direct = references.get(image_type, [])
+    if image_type in {"dimension", "compatibility", "package_contents"}:
+        return [], False
     if not direct:
         direct = references.get("top_overall", [])
         fallback = True
@@ -135,7 +310,7 @@ def _mode_directions(brief, image_type, reference_ids):
     }
 
 
-def _task_selling_points(brief, image_type):
+def _task_selling_points(brief, image_type, applicability=None):
     points = brief.get("selling_points", [])
     if image_type == "hero":
         return points[:1]
@@ -144,11 +319,21 @@ def _task_selling_points(brief, image_type):
     if image_type == "material":
         return [
             {
-                "text": material,
-                "source": "product_profile.materials",
-                "confidence": "high",
+                "text": item.get("safe_value") or str(item.get("value", "")),
+                "source": item.get("source", "product_evidence.materials"),
+                "confidence": item.get("confidence", "medium"),
             }
-            for material in brief.get("product_context", {}).get("materials", [])[:3]
+            for item in (applicability or {}).get("evidence", [])[:3]
+        ]
+    if image_type in {"dimension", "compatibility", "package_contents", "installation"}:
+        return [
+            {
+                "text": str(item.get("value", "")),
+                "source": item.get("source", f"product_evidence.{image_type}"),
+                "confidence": item.get("confidence", "medium"),
+            }
+            for item in (applicability or {}).get("evidence", [])[:3]
+            if item.get("source_level", 4) < 4
         ]
     return points[:2]
 
@@ -158,9 +343,13 @@ def _purpose(image_type):
         "hero": "Present the real product clearly as the primary ecommerce image.",
         "feature": "Visualize verified product features without unsupported claims.",
         "detail": "Show visible product construction and feature details.",
-        "material": "Show only materials explicitly recorded in the Product Profile.",
+        "material": "Show only materials explicitly recorded in verified product evidence.",
         "installation": "Explain the verified installation or mounting process.",
         "lifestyle": "Place the unchanged product in a relevant usage context.",
+        "comparison": "Show only a verified before/after state or documented comparison.",
+        "dimension": "Present explicit product dimensions without visual estimation.",
+        "compatibility": "Present only explicitly documented compatibility or fitment.",
+        "package_contents": "Show only the explicitly documented current-product package contents.",
     }[image_type]
 
 
@@ -290,7 +479,12 @@ def build_generation_plan(brief):
     tasks = []
     all_adjustments = []
     all_ignored = []
-    for priority, image_type in enumerate(_applicable_types(brief), start=1):
+    matrix = _applicability_matrix(brief)
+    selected_matrix = [
+        item for item in matrix if item["applicable"] and item["selected_for_plan"]
+    ]
+    for priority, applicability in enumerate(selected_matrix, start=1):
+        image_type = applicability["image_type"]
         task_id = f"{brief['product']}_{image_type}_{priority:02d}"
         reference_ids, fallback = _reference_ids(brief, image_type)
         directions = _mode_directions(brief, image_type, reference_ids)
@@ -300,7 +494,12 @@ def build_generation_plan(brief):
             adjustment["adjustment_id"] = f"{task_id}_preference_{index:02d}"
         all_adjustments.extend(adjustments)
         all_ignored.extend(ignored)
-        selling_points = _task_selling_points(brief, image_type)
+        selling_points = _task_selling_points(brief, image_type, applicability)
+        reference_only_detail = (
+            image_type == "detail"
+            and applicability["evidence"]
+            and all(item.get("source_level", 4) == 4 for item in applicability["evidence"])
+        )
         operation = "edit"
         fidelity_text = (
             "Preserve the exact product shape, proportions, visible logo or markings, "
@@ -318,6 +517,11 @@ def build_generation_plan(brief):
         evidence = [
             {"field": "source_product_image", "source": "design_brief.source_image"},
             {"field": "selling_points", "source": [item["source"] for item in selling_points]},
+            {
+                "field": "image_type_applicability",
+                "source": [item.get("source", "") for item in applicability["evidence"]],
+                "confidence": applicability["confidence"],
+            },
             {
                 "field": "reference_ids_used",
                 "source": "selected_references.top_overall fallback"
@@ -352,6 +556,13 @@ def build_generation_plan(brief):
                     "Use the current product image as the edit source.",
                     fidelity_text,
                     "Change only background, layout, lighting treatment, supporting graphics, and verified text.",
+                    *(
+                        [
+                            "Show only visible details from the current product source image.",
+                            "Do not name or invent unseen structures.",
+                        ]
+                        if reference_only_detail else []
+                    ),
                     directions["reference_role"],
                     *[f"Preference hint: {item['effect']}" for item in adjustments],
                 ],
@@ -380,6 +591,15 @@ def build_generation_plan(brief):
             "default": "edit",
             "edit": "required whenever the real product must remain visually identical",
             "generate": "allowed only for auxiliary backgrounds or scenes that do not depict a redesigned product",
+        },
+        "image_set_strategy": {
+            "max_tasks": MAX_IMAGE_TASKS,
+            "applicable": [item for item in matrix if item["applicable"]],
+            "excluded": [item for item in matrix if not item["applicable"]],
+            "not_selected_due_to_limit": [
+                item for item in matrix
+                if item["applicable"] and not item["selected_for_plan"]
+            ],
         },
         "tasks": tasks,
     }

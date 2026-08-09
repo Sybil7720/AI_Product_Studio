@@ -430,6 +430,34 @@ def show_design_template(record):
 
 def show_generation_plan(plan):
     st.info("Planning only — no image has been generated yet.")
+    image_set = plan.get("image_set_strategy")
+    if image_set:
+        st.subheader("Recommended Image Set")
+        order = {
+            name: index for index, name in enumerate((
+                "hero", "feature", "detail", "material", "dimension",
+                "package_contents", "installation", "lifestyle",
+                "compatibility", "comparison",
+            ))
+        }
+        entries = image_set.get("applicable", []) + image_set.get("excluded", [])
+        entries.sort(key=lambda item: order.get(item.get("image_type"), 99))
+        for item in entries:
+            if not item.get("applicable"):
+                marker = "❌ excluded"
+            elif item.get("selected_for_plan"):
+                marker = "✅ applicable + selected"
+            else:
+                marker = "🟡 applicable but not selected due to limit"
+            with st.container(border=True):
+                st.markdown(f"**{item.get('image_type', 'image').replace('_', ' ').title()} — {marker}**")
+                st.caption(
+                    f"Confidence: {item.get('confidence', 'unknown')} · "
+                    f"{item.get('reason', '')}"
+                )
+                st.write("**Selection:**", item.get("selection_reason", ""))
+                with st.expander("Evidence"):
+                    st.json(item.get("evidence", []))
     preference_context = plan.get("preference_context")
     if preference_context:
         st.subheader("Preference context")
