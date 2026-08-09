@@ -14,6 +14,13 @@ from agents.design_image_execution_agent import (
     execute_selected_tasks,
 )
 from agents.design_shortlist_agent import build_shortlist, load_shortlist
+from agents.design_delivery_agent import (
+    acknowledge_current_plan,
+    get_delivery_state,
+    get_eligible_candidates,
+    remove_final_selection,
+    select_final_image,
+)
 from agents.design_validation_retry_agent import (
     get_retry_plan,
     retry_batch_missing_validations,
@@ -718,6 +725,142 @@ def show_generated_design_images(product):
             _show_generated_candidate(product, generated_dir, path, {}, False)
 
 
+def show_final_image_set(product):
+    st.subheader("Final Image Set")
+    st.caption(
+        "Keep / Reject records feedback. Final Select is a separate, explicit canonical delivery decision."
+    )
+    try:
+        state = get_delivery_state(product)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        st.error(f"Final Image Set is unavailable: {exc}")
+        return
+    completeness = state.get("completeness", {})
+    with st.container(horizontal=True):
+        st.metric("Planned", completeness.get("planned_count", 0), border=True)
+        st.metric(
+            "Machine ready",
+            f"{completeness.get('machine_ready_count', 0)}/{completeness.get('planned_count', 0)}",
+            border=True,
+        )
+        st.metric("Final selected", completeness.get("selected_count", 0), border=True)
+        st.metric(
+            "Delivery ready",
+            "Yes" if completeness.get("delivery_ready") else "No",
+            border=True,
+        )
+        st.metric("Plan drift", "Yes" if state.get("plan_drift", {}).get("drift") else "No", border=True)
+        st.metric("Needs review", "Yes" if completeness.get("needs_review") else "No", border=True)
+
+    drift = state.get("plan_drift", {})
+    if drift.get("drift"):
+        st.warning(
+            "The current Generation Plan has not been reviewed and acknowledged for this Final Image Set."
+        )
+    if drift.get("stale_image_types"):
+        st.warning("Selections affected by task changes: " + ", ".join(drift["stale_image_types"]))
+    if state.get("orphaned_selections"):
+        st.warning("Selections no longer present in the current Plan are retained as orphaned history.")
+    if st.button(
+        "Review and acknowledge current Plan",
+        key=f"ack_delivery_plan_{product}",
+        icon=":material/fact_check:",
+        disabled=not bool(state.get("plan_fingerprint")),
+    ):
+        try:
+            acknowledge_current_plan(product)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            st.error(f"Could not acknowledge the Plan: {exc}")
+        else:
+            st.success("Current Plan acknowledged. Final selections were not changed.")
+            st.rerun()
+
+    rows = state.get("types", [])
+    if not rows:
+        st.info("Build a Generation Plan before assembling a Final Image Set.")
+        return
+    for row in rows:
+        image_type = row.get("image_type", "image")
+        if row.get("selected") and row.get("selected_valid"):
+            status_label = "Selected"
+        elif row.get("selected"):
+            status_label = "Invalid selection / Needs review"
+        elif row.get("eligible"):
+            status_label = "Eligible candidate available"
+        else:
+            status_label = "Missing"
+        with st.expander(f"{image_type.replace('_', ' ').title()} — {status_label}"):
+            selected = row.get("selected_candidate", {})
+            if selected:
+                with st.container(border=True):
+                    st.markdown("**Current Final Selection**")
+                    selected_path = PROJECT_ROOT / selected.get("image", "")
+                    if selected_path.is_file():
+                        st.image(selected_path, width=320)
+                    st.write("**Version:**", selected.get("version") or "-")
+                    st.write("**Fidelity / Content:**", (
+                        f"{selected.get('fidelity', {}).get('fidelity_status', 'unknown')} / "
+                        f"{selected.get('content', {}).get('content_status', 'unknown')}"
+                    ))
+                    if not selected.get("eligible"):
+                        st.error("This selection is no longer eligible.")
+                        st.write(selected.get("eligibility_reasons", []))
+                    if st.button(
+                        "Remove from Final Set",
+                        key=f"remove_final_{product}_{image_type}",
+                        icon=":material/remove_circle:",
+                    ):
+                        try:
+                            remove_final_selection(product, image_type)
+                        except (OSError, ValueError, json.JSONDecodeError) as exc:
+                            st.error(f"Could not remove selection: {exc}")
+                        else:
+                            st.rerun()
+            try:
+                eligible = get_eligible_candidates(product, image_type)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                st.error(f"Could not load eligible alternatives: {exc}")
+                continue
+            if not eligible:
+                st.warning("No candidate currently satisfies both Guards and user-rating rules.")
+                continue
+            st.markdown("**Eligible alternatives**")
+            option_by_path = {item["image"]: item for item in eligible}
+            chosen = st.selectbox(
+                f"Choose {image_type.replace('_', ' ')} candidate",
+                list(option_by_path),
+                format_func=lambda path: (
+                    f"{option_by_path[path].get('version') or Path(path).stem}"
+                    f"{' · Keep' if option_by_path[path].get('user_rating') == 'keep' else ''}"
+                    f"{' · Recommended' if option_by_path[path].get('shortlist_recommended') else ''}"
+                    f"{' · Legacy' if option_by_path[path].get('legacy') else ''}"
+                ),
+                key=f"final_candidate_{product}_{image_type}",
+            )
+            candidate = option_by_path[chosen]
+            candidate_path = PROJECT_ROOT / chosen
+            if candidate_path.is_file():
+                st.image(candidate_path, width=280)
+            st.caption(
+                f"Fidelity {candidate.get('fidelity', {}).get('fidelity_status', 'unknown')} · "
+                f"Content {candidate.get('content', {}).get('content_status', 'unknown')} · "
+                f"Shortlist score {candidate.get('shortlist_score') if candidate.get('shortlist_score') is not None else '-'}"
+            )
+            action = "Replace Final Selection" if row.get("selected") else "Select for Final Set"
+            if st.button(
+                action,
+                key=f"select_final_{product}_{image_type}_{Path(chosen).name}",
+                type="primary",
+                icon=":material/check_circle:",
+            ):
+                try:
+                    select_final_image(product, chosen)
+                except (OSError, ValueError, json.JSONDecodeError) as exc:
+                    st.error(f"Could not save Final Selection: {exc}")
+                else:
+                    st.rerun()
+
+
 def _show_feedback_trend(label, items):
     st.write(f"**{label}:**")
     if not items:
@@ -1043,6 +1186,7 @@ def render_design_studio():
                     st.warning(f"{failures} image task(s) failed; successful outputs were preserved.")
                 st.rerun()
             show_generated_design_images(design_product)
+            show_final_image_set(design_product)
             show_design_feedback()
 
     st.subheader("Design Template Library")
