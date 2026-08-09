@@ -36,7 +36,13 @@ from agents.design_feedback_agent import (
     record_feedback,
 )
 from agents.export import build_export, load_export_manifest
+from agents.export.export_agent import json_fingerprint
 from agents.export.package_builder import build_package_manifest, load_package_manifest
+from agents.export.package_metadata_builder import (
+    build_package_metadata,
+    load_package_metadata,
+    package_metadata_is_current,
+)
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
@@ -874,6 +880,7 @@ def show_export_center(product):
         )
         export_manifest = load_export_manifest(product, "1688")
         package_manifest = load_package_manifest(product, "1688")
+        package_metadata = load_package_metadata(product, "1688")
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         st.error(f"Export Center is unavailable: {exc}")
         return
@@ -887,6 +894,8 @@ def show_export_center(product):
         and package_manifest.get("export_id") == export_manifest.get("export_id")
         and package_manifest.get("source_delivery", {}).get("fingerprint")
         == export_manifest.get("source_delivery_fingerprint")
+        and package_manifest.get("source_export", {}).get("fingerprint")
+        == json_fingerprint(export_manifest)
     )
     if package_current:
         package_status = package_manifest.get("status", "not_built")
@@ -958,6 +967,80 @@ def show_export_center(product):
             )
         with st.expander("View 1688 Package Manifest"):
             st.json(package_manifest)
+
+    st.markdown("### Package Metadata")
+    metadata_current = package_metadata_is_current(package_metadata, package_manifest)
+    metadata_status = (
+        package_metadata.get("status", "not_built") if metadata_current
+        else "stale" if package_metadata else "not_built"
+    )
+    metadata_fields = package_metadata.get("fields", {}) if metadata_current else {}
+    platform_metadata = (
+        package_metadata.get("platform_fields", {}).get("1688", {})
+        if metadata_current else {}
+    )
+    verified_count = sum(
+        field.get("status") == "verified" for field in metadata_fields.values()
+        if isinstance(field, dict)
+    )
+    manual_count = sum(
+        field.get("status") == "requires_manual_input"
+        for field in platform_metadata.values() if isinstance(field, dict)
+    )
+    metadata_warnings = package_metadata.get("warnings", []) if metadata_current else []
+    with st.container(horizontal=True):
+        st.metric("Metadata status", metadata_status.upper(), border=True)
+        st.metric("Verified fields", verified_count, border=True)
+        st.metric("Manual fields", manual_count, border=True)
+        st.metric("Metadata warnings", len(metadata_warnings), border=True)
+    if st.button(
+        "Build Package Metadata",
+        key=f"build_1688_package_metadata_{product}",
+        icon=":material/data_object:",
+    ):
+        try:
+            metadata_result = build_package_metadata(product, "1688")
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            st.error(f"Package Metadata failed: {exc}")
+        else:
+            if metadata_result.get("status") == "failed":
+                st.error("Package Metadata validation failed. Package and upstream assets were unchanged.")
+            elif metadata_result.get("status") == "incomplete":
+                st.warning("Package Metadata was built and still requires manual fields.")
+            else:
+                st.success("Package Metadata is ready.")
+            st.rerun()
+    if package_metadata and not metadata_current:
+        st.warning("The saved Package Metadata belongs to an older Package snapshot.")
+    if not metadata_current:
+        st.info("No current Package Metadata is available.")
+        return
+
+    def display_value(value):
+        if isinstance(value, (list, dict)):
+            return json.dumps(value, ensure_ascii=False)
+        return value or ""
+
+    metadata_rows = []
+    for label, field in (
+        ("Product Name", metadata_fields.get("product_name", {})),
+        ("Category", metadata_fields.get("category", {})),
+        ("Material", metadata_fields.get("materials", {})),
+        ("Brand", metadata_fields.get("brand", {})),
+        ("Title", platform_metadata.get("title", {})),
+    ):
+        metadata_rows.append({
+            "Field": label,
+            "Value": display_value(field.get("value")),
+            "Status": field.get("status", "empty"),
+            "Source": field.get("source") or field.get("reason") or "-",
+        })
+    st.dataframe(metadata_rows, hide_index=True, width="stretch")
+    st.write("**Source Package:**", package_metadata.get("source_package_fingerprint", "")[:16] or "-")
+    if package_metadata.get("validation_errors"):
+        st.warning(package_metadata["validation_errors"])
+    with st.expander("View Package Metadata JSON"):
+        st.json(package_metadata)
 
 
 def _show_feedback_trend(label, items):
