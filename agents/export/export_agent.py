@@ -47,11 +47,18 @@ def _sha256(path):
     return digest.hexdigest()
 
 
-def _json_fingerprint(data):
+def json_fingerprint(data):
     payload = json.dumps(
         data, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
+
+
+def make_export_id(platform, product, source_delivery_fingerprint, profile_version):
+    identity = "\n".join((
+        str(platform), str(product), str(source_delivery_fingerprint), str(profile_version),
+    )).encode("utf-8")
+    return "export_" + hashlib.sha256(identity).hexdigest()[:16]
 
 
 def _atomic_write(path, data):
@@ -153,18 +160,24 @@ def _validate_image(item, product):
 
 
 def _empty_manifest(product, platform, profile, delivery_path, delivery, now):
+    delivery_fingerprint = json_fingerprint(delivery) if delivery else ""
     return {
         "schema_version": SCHEMA_VERSION,
         "platform": platform,
         "profile_version": profile.get("profile_version", ""),
         "product": product,
+        "export_id": make_export_id(
+            platform, product, delivery_fingerprint, profile.get("profile_version", "")
+        ),
         "created_at": now,
         "source_delivery_manifest": _relative(delivery_path),
-        "source_delivery_fingerprint": _json_fingerprint(delivery) if delivery else "",
+        "source_delivery_fingerprint": delivery_fingerprint,
         "status": "incomplete",
         "files": [],
         "missing_required": [],
         "missing_recommended": [],
+        "validation_errors": [],
+        "warnings": [],
     }
 
 
@@ -211,6 +224,17 @@ def build_export(product, platform="1688", now=None):
         if image_type in invalid_by_type and image_type not in result["missing_recommended"]:
             result["missing_recommended"].append(image_type)
 
+    if not delivery_ready:
+        result["validation_errors"].append("delivery manifest is not ready")
+    result["validation_errors"].extend(
+        f"missing required image: {image_type}"
+        for image_type in result["missing_required"]
+    )
+    result["warnings"].extend(
+        f"missing recommended image: {image_type}"
+        for image_type in result["missing_recommended"]
+    )
+
     if not delivery_ready or result["missing_required"]:
         result["status"] = "incomplete"
         _atomic_write(export_manifest_path, result)
@@ -255,6 +279,9 @@ def build_export(product, platform="1688", now=None):
         except OSError as exc:
             copy_failed = True
             record["error"] = str(exc)
+            result["validation_errors"].append(
+                f"export copy failed for {image_type}: {exc}"
+            )
         files.append(record)
     result["files"] = files
     result["status"] = "failed" if copy_failed else "ready"

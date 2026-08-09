@@ -36,6 +36,7 @@ from agents.design_feedback_agent import (
     record_feedback,
 )
 from agents.export import build_export, load_export_manifest
+from agents.export.package_builder import build_package_manifest, load_package_manifest
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
@@ -863,7 +864,7 @@ def show_final_image_set(product):
 
 
 def show_export_center(product):
-    st.subheader("Export Center")
+    st.subheader("Export Package")
     st.caption(
         "Export packages Final Image Set masters for a platform. It never changes Final Selection or Delivery."
     )
@@ -872,6 +873,7 @@ def show_export_center(product):
             PRODUCT_ROOT / product / "design" / "delivery" / "delivery_manifest.json"
         )
         export_manifest = load_export_manifest(product, "1688")
+        package_manifest = load_package_manifest(product, "1688")
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         st.error(f"Export Center is unavailable: {exc}")
         return
@@ -880,54 +882,82 @@ def show_export_center(product):
         and delivery.get("completeness", {}).get("delivery_ready") is True
     )
     export_status = export_manifest.get("status", "not_built")
+    package_current = bool(
+        package_manifest
+        and package_manifest.get("export_id") == export_manifest.get("export_id")
+        and package_manifest.get("source_delivery", {}).get("fingerprint")
+        == export_manifest.get("source_delivery_fingerprint")
+    )
+    if package_current:
+        package_status = package_manifest.get("status", "not_built")
+    elif export_status == "incomplete":
+        package_status = "incomplete"
+    elif package_manifest:
+        package_status = "stale"
+    else:
+        package_status = "not_built"
+    package_assets = package_manifest.get("assets", []) if package_current else []
+    package_warnings = (
+        package_manifest.get("warnings", [])
+        if package_current else export_manifest.get("warnings", [])
+    )
     with st.container(horizontal=True):
         st.metric("Platform", "1688", border=True)
         st.metric("Delivery", "READY" if delivery_ready else "INCOMPLETE", border=True)
         st.metric("Export", export_status.upper(), border=True)
-        st.metric("Files", len(export_manifest.get("files", [])), border=True)
+        st.metric("Package", package_status.upper(), border=True)
+        st.metric("Assets", len(package_assets), border=True)
+        st.metric("Warnings", len(package_warnings), border=True)
     if st.button(
-        "Build 1688 Export",
-        key=f"build_1688_export_{product}",
+        "Build 1688 Export Package",
+        key=f"build_1688_export_package_{product}",
         type="primary",
         icon=":material/package_2:",
     ):
         try:
             export_manifest = build_export(product, "1688")
+            package_result = build_package_manifest(product, "1688")
         except (OSError, ValueError, json.JSONDecodeError) as exc:
-            st.error(f"1688 Export failed: {exc}")
+            st.error(f"1688 Export Package failed: {exc}")
         else:
-            if export_manifest.get("status") == "ready":
-                st.success("1688 Export is ready.")
-            elif export_manifest.get("status") == "incomplete":
-                st.warning("1688 Export is incomplete. No master image was modified.")
+            if package_result.get("status") == "ready":
+                st.success("1688 Export Package is ready.")
+            elif package_result.get("status") == "incomplete":
+                st.warning("1688 Export Package is incomplete. No Package Manifest was created.")
             else:
-                st.error("1688 Export failed. Existing Delivery state was not changed.")
+                st.error("1688 Export Package validation failed. Upstream assets were not changed.")
             st.rerun()
-    if not export_manifest:
-        st.info("No 1688 Export has been built yet.")
+    if package_manifest and not package_current:
+        st.warning("The saved Package belongs to an older Export/Delivery snapshot and is not current.")
+    if not package_current:
+        st.info("No current 1688 Package Manifest is available.")
         return
     with st.container(border=True):
-        st.markdown("**1688 Export Result**")
-        st.write("**Status:**", export_manifest.get("status", "unknown").upper())
-        st.write("**Files:**", len(export_manifest.get("files", [])))
-        st.write("**Missing Required:**", export_manifest.get("missing_required", []))
-        st.write("**Missing Recommended:**", export_manifest.get("missing_recommended", []))
-        if export_manifest.get("files"):
+        st.markdown("**1688 Package Result**")
+        st.write("**Status:**", package_manifest.get("status", "unknown").upper())
+        st.write("**Assets:**", len(package_assets))
+        st.write("**Warnings:**", package_warnings)
+        st.write(
+            "**Source Delivery:**",
+            package_manifest.get("source_delivery", {}).get("fingerprint", "")[:16] or "-",
+        )
+        st.write("**Created:**", package_manifest.get("created_at", "-") or "-")
+        if package_assets:
             st.dataframe(
                 [
                     {
-                        "Order": item.get("order"),
                         "Type": item.get("image_type"),
+                        "Purpose": item.get("purpose"),
                         "Status": item.get("status"),
-                        "Export path": item.get("export_path"),
+                        "Path": item.get("path"),
                     }
-                    for item in export_manifest["files"]
+                    for item in package_assets
                 ],
                 hide_index=True,
                 width="stretch",
             )
-        with st.expander("View 1688 Export Manifest"):
-            st.json(export_manifest)
+        with st.expander("View 1688 Package Manifest"):
+            st.json(package_manifest)
 
 
 def _show_feedback_trend(label, items):
