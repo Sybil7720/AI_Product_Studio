@@ -35,6 +35,7 @@ from agents.design_feedback_agent import (
     load_preferences,
     record_feedback,
 )
+from agents.export import build_export, load_export_manifest
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
@@ -861,6 +862,74 @@ def show_final_image_set(product):
                     st.rerun()
 
 
+def show_export_center(product):
+    st.subheader("Export Center")
+    st.caption(
+        "Export packages Final Image Set masters for a platform. It never changes Final Selection or Delivery."
+    )
+    try:
+        delivery = load_json(
+            PRODUCT_ROOT / product / "design" / "delivery" / "delivery_manifest.json"
+        )
+        export_manifest = load_export_manifest(product, "1688")
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        st.error(f"Export Center is unavailable: {exc}")
+        return
+    delivery_ready = (
+        delivery.get("status") == "ready"
+        and delivery.get("completeness", {}).get("delivery_ready") is True
+    )
+    export_status = export_manifest.get("status", "not_built")
+    with st.container(horizontal=True):
+        st.metric("Platform", "1688", border=True)
+        st.metric("Delivery", "READY" if delivery_ready else "INCOMPLETE", border=True)
+        st.metric("Export", export_status.upper(), border=True)
+        st.metric("Files", len(export_manifest.get("files", [])), border=True)
+    if st.button(
+        "Build 1688 Export",
+        key=f"build_1688_export_{product}",
+        type="primary",
+        icon=":material/package_2:",
+    ):
+        try:
+            export_manifest = build_export(product, "1688")
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            st.error(f"1688 Export failed: {exc}")
+        else:
+            if export_manifest.get("status") == "ready":
+                st.success("1688 Export is ready.")
+            elif export_manifest.get("status") == "incomplete":
+                st.warning("1688 Export is incomplete. No master image was modified.")
+            else:
+                st.error("1688 Export failed. Existing Delivery state was not changed.")
+            st.rerun()
+    if not export_manifest:
+        st.info("No 1688 Export has been built yet.")
+        return
+    with st.container(border=True):
+        st.markdown("**1688 Export Result**")
+        st.write("**Status:**", export_manifest.get("status", "unknown").upper())
+        st.write("**Files:**", len(export_manifest.get("files", [])))
+        st.write("**Missing Required:**", export_manifest.get("missing_required", []))
+        st.write("**Missing Recommended:**", export_manifest.get("missing_recommended", []))
+        if export_manifest.get("files"):
+            st.dataframe(
+                [
+                    {
+                        "Order": item.get("order"),
+                        "Type": item.get("image_type"),
+                        "Status": item.get("status"),
+                        "Export path": item.get("export_path"),
+                    }
+                    for item in export_manifest["files"]
+                ],
+                hide_index=True,
+                width="stretch",
+            )
+        with st.expander("View 1688 Export Manifest"):
+            st.json(export_manifest)
+
+
 def _show_feedback_trend(label, items):
     st.write(f"**{label}:**")
     if not items:
@@ -1187,6 +1256,7 @@ def render_design_studio():
                 st.rerun()
             show_generated_design_images(design_product)
             show_final_image_set(design_product)
+            show_export_center(design_product)
             show_design_feedback()
 
     st.subheader("Design Template Library")

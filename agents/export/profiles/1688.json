@@ -1,0 +1,46 @@
+{
+  "schema_version": "2.0",
+  "platform": "1688",
+  "profile_version": "1.0",
+  "required_images": [
+    "hero"
+  ],
+  "recommended_images": [
+    "feature",
+    "detail",
+    "material",
+    "lifestyle"
+  ],
+  "recommended_order": [
+    "hero",
+    "feature",
+    "detail",
+    "material",
+    "package_contents",
+    "installation",
+    "lifestyle",
+    "dimension",
+    "compatibility",
+    "comparison"
+  ],
+  "input_requirements": {
+    "delivery_status": "ready",
+    "selected_only": true,
+    "eligible_only": true,
+    "technical_readable": true,
+    "verify_sha256": true
+  },
+  "rules": {
+    "copy_master": true,
+    "modify_source": false,
+    "preserve_master": true,
+    "allow_missing_recommended": true,
+    "allow_missing_required": false,
+    "exclude_orphaned_selections": true
+  },
+  "output": {
+    "directory": "products/{product}/design/exports/1688/",
+    "filename_pattern": "{order:02d}_{image_type}_{version}.{ext}",
+    "manifest_name": "1688_export_manifest.json"
+  }
+}
