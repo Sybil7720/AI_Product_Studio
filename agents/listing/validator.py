@@ -23,7 +23,8 @@ UNSUPPORTED_MODIFIERS = (
     "quick", "perfect", "universal", "military grade", "爆款", "热销",
     "durable", "high performance", "高品质", "强劲", "快速", "快充",
     "完美", "通用", "全系", "易安装", "轻松安装", "快速安装", "无需工具",
-    "耐用", "高性能",
+    "耐用", "高性能", "高端", "强力", "便捷", "轻松", "精准", "专业",
+    "升级", "优质", "精选", "best", "upgrade",
 )
 MATERIAL_MISREPRESENTATIONS = (
     "real carbon fiber", "genuine carbon fiber", "carbon fiber material",
@@ -74,17 +75,22 @@ def _copy_is_entailed(field, text, cited_facts, policy):
     return not residue
 
 
-def validate_listing_draft(product, platform="1688", now=None):
-    draft = load_listing_draft(product, platform)
-    envelope = load_fact_envelope(product)
-    metadata = load_package_metadata(product, platform)
-    if not draft:
-        raise FileNotFoundError("No Listing Draft exists")
+def validate_listing_document(draft, envelope, metadata, policy, now=None):
+    """Validate one draft-like document without reading or writing product files."""
+    if not isinstance(draft, dict) or not draft:
+        raise ValueError("Listing document is required")
+    if not isinstance(envelope, dict):
+        raise ValueError("Listing Fact Envelope is required")
+    if not isinstance(metadata, dict):
+        raise ValueError("Package Metadata is required")
+    if not isinstance(policy, dict):
+        raise ValueError("Copy Policy is required")
+    product = draft.get("product", "")
+    platform = draft.get("platform", "1688")
     errors = []
     warnings = []
     field_results = []
     facts = {item.get("fact_id"): item for item in envelope.get("verified_facts", [])}
-    _, policy = load_copy_policy(platform)
     fact_text = " ".join(str(item.get("value", "")) for item in facts.values())
     allowed_numbers = _numbers(fact_text)
     verified_brand = {
@@ -166,6 +172,17 @@ def validate_listing_draft(product, platform="1688", now=None):
         "warnings": warnings,
         "field_results": field_results,
     }
+    return result
+
+
+def validate_listing_draft(product, platform="1688", now=None):
+    draft = load_listing_draft(product, platform)
+    envelope = load_fact_envelope(product)
+    metadata = load_package_metadata(product, platform)
+    if not draft:
+        raise FileNotFoundError("No Listing Draft exists")
+    _, policy = load_copy_policy(platform)
+    result = validate_listing_document(draft, envelope, metadata, policy, now=now)
     _atomic_write(listing_paths(product, platform)["validation"], result)
     return result
 

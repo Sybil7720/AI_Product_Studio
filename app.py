@@ -45,9 +45,12 @@ from agents.export.package_metadata_builder import (
 )
 from agents.listing import (
     approve_listing,
+    apply_listing_rewrite,
     build_fact_envelope,
     build_listing_draft,
+    generate_listing_rewrite,
     get_approval_state,
+    get_rewrite_state,
     load_fact_envelope,
     load_listing_draft,
     reject_listing,
@@ -1084,6 +1087,7 @@ def render_listing_studio(product):
     draft = load_listing_draft(product, "1688")
     validation = load_json(PRODUCT_ROOT / product / "listing" / "1688" / "listing_validation.json")
     approval = get_approval_state(product, "1688")
+    rewrite = get_rewrite_state(product, "1688")
 
     with st.container(horizontal=True):
         st.metric("Product", product, border=True)
@@ -1302,6 +1306,99 @@ def render_listing_studio(product):
             st.json(draft)
     else:
         st.info("No current 1688 Listing Draft.")
+
+    st.subheader("AI Rewrite")
+    st.caption(
+        "OPTIONAL REWRITE — Mock-only in V2.1C-3A. The deterministic Draft remains canonical until you explicitly apply a PASS candidate."
+    )
+    rewrite_status = rewrite.get("status_record", {})
+    with st.container(horizontal=True):
+        st.metric("Provider", rewrite_status.get("provider") or rewrite.get("provider", "mock"), border=True)
+        st.metric("Model", rewrite_status.get("model") or rewrite.get("model", "mock-rewrite-v1"), border=True)
+        st.metric("Rewrite status", rewrite_status.get("status", "not generated").upper(), border=True)
+        st.metric("Application requests", rewrite_status.get("application_requests", 0), border=True)
+        st.metric("Current", "STALE" if rewrite.get("stale") else "CURRENT" if rewrite.get("rewrite_fingerprint") else "N/A", border=True)
+
+    mock_scenario = st.selectbox(
+        "Mock scenario",
+        [
+            "success", "unsupported_claim", "material_escalation",
+            "compatibility_expansion", "number_injection", "malformed_json",
+            "missing_point", "extra_point", "duplicate_point", "unknown_point",
+            "empty_text", "provider_exception", "timeout",
+        ],
+        key=f"listing_rewrite_scenario_{product}",
+        help="Test-only deterministic scenarios. No external model is called.",
+    )
+    st.write("**Estimated application-level requests:** 1")
+    if st.button(
+        "Generate AI Rewrite",
+        key=f"listing_generate_rewrite_{product}",
+        disabled=not bool(draft),
+        icon=":material/auto_fix_high:",
+    ):
+        try:
+            result = generate_listing_rewrite(
+                product, "1688", provider_name="mock", scenario=mock_scenario
+            )
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            st.error(f"Listing Rewrite failed: {exc}")
+        else:
+            if result.get("status") == "failed":
+                st.error(f"Listing Rewrite failed: {result.get('error', 'unknown error')}")
+            st.rerun()
+
+    if rewrite_status.get("status") == "failed":
+        st.error(f"Latest Rewrite request failed: {rewrite_status.get('error', 'unknown error')}")
+    if rewrite.get("rewrite_fingerprint"):
+        if rewrite.get("stale"):
+            st.warning("This Rewrite is stale because its Draft, Facts, Package Metadata, or Copy Policy changed.")
+        rewrite_validation = rewrite.get("validation", {})
+        validation_status = rewrite_validation.get("status", "unknown")
+        if validation_status == "pass":
+            st.success("Rewrite Validation PASS")
+        elif validation_status == "warning":
+            st.warning("Rewrite Validation WARNING")
+        else:
+            st.error("Rewrite Validation FAILED")
+        st.write("**Source Draft fingerprint:**", rewrite.get("source", {}).get("draft_fingerprint", ""))
+
+        comparison_rows = [{
+            "Field": "Title",
+            "Deterministic/current": draft.get("title", {}).get("generated_text", ""),
+            "Rewrite": rewrite.get("title", {}).get("rewritten_text", ""),
+        }]
+        current_points = {
+            item.get("point_id"): item.get("generated_text", "")
+            for item in draft.get("selling_points", [])
+        }
+        comparison_rows.extend({
+            "Field": item.get("point_id", "Selling Point"),
+            "Deterministic/current": current_points.get(item.get("point_id"), ""),
+            "Rewrite": item.get("generated_text", ""),
+        } for item in rewrite.get("selling_points", []))
+        st.dataframe(comparison_rows, hide_index=True, width="stretch")
+        if rewrite_validation.get("errors"):
+            st.write("**Rewrite errors:**", rewrite_validation["errors"])
+        if rewrite_validation.get("warnings"):
+            st.write("**Rewrite warnings:**", rewrite_validation["warnings"])
+        if st.button(
+            "Use AI Rewrite",
+            key=f"listing_apply_rewrite_{product}",
+            disabled=rewrite.get("stale", True) or validation_status != "pass",
+            icon=":material/publish:",
+        ):
+            try:
+                apply_listing_rewrite(product, "1688")
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                st.error(f"Could not apply Listing Rewrite: {exc}")
+            else:
+                st.success("AI Rewrite applied. Revalidate the canonical Draft before approval.")
+                st.rerun()
+        with st.expander("View AI Rewrite JSON"):
+            st.json(rewrite)
+    else:
+        st.info("No successful AI Rewrite candidate. Generate is always explicit and never runs on refresh.")
 
     st.subheader("Validation and human approval")
     if validation:
