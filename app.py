@@ -79,6 +79,15 @@ TASK_ROOT = Path("tasks")
 PROJECT_ROOT = Path(__file__).resolve().parent
 RUNNING_STATUS = "running"
 FINISHED_STATUSES = {"completed", "completed_with_errors"}
+WORKSPACES = ["Home", "Product", "References", "Design", "Publish"]
+UI_STATUS_COLORS = {
+    "Success": "green",
+    "Warning": "orange",
+    "Needs action": "blue",
+    "Running": "violet",
+    "Blocked": "yellow",
+    "Failed": "red",
+}
 
 
 def load_json(path):
@@ -283,8 +292,9 @@ def show_task_monitor(task):
                 "Error": agent.get("error") or "",
             }
         )
-    if rows:
-        st.dataframe(rows, hide_index=True, width="stretch")
+    if rows and developer_mode():
+        with st.expander("Advanced Agent details"):
+            st.dataframe(rows, hide_index=True, width="stretch")
 
 
 def product_image(base):
@@ -293,6 +303,392 @@ def product_image(base):
         return preferred
     images = sorted((base / "images").glob("*")) if (base / "images").exists() else []
     return images[0] if images else None
+
+
+def ui_status(raw_status):
+    """Map subsystem status vocabulary to one stable presentation vocabulary."""
+    normalized = str(raw_status or "unknown").strip().casefold().replace("-", "_")
+    if normalized in {"completed", "ready", "success", "pass", "approved"}:
+        return "Success"
+    if normalized in {"completed_with_errors", "warning"}:
+        return "Warning"
+    if normalized == "running" or normalized == "waiting":
+        return "Running"
+    if normalized in {"stale", "validation_failed", "disqualified"}:
+        return "Blocked"
+    if normalized == "failed":
+        return "Failed"
+    return "Needs action"
+
+
+def _stage(raw_status, reason):
+    return {
+        "raw_status": raw_status,
+        "ui_status": ui_status(raw_status),
+        "reason": reason,
+    }
+
+
+def _lifecycle_from_facts(facts):
+    """Build lifecycle presentation from already-read facts; deterministic and pure."""
+    research_status = facts.get("research_status", "not_run")
+    if facts.get("running_task"):
+        research_stage = _stage("running", "A product task is running.")
+    elif research_status == "completed_with_errors":
+        research_stage = _stage(research_status, "Research finished with isolated Agent errors.")
+    elif research_status in {"completed", "failed"}:
+        research_stage = _stage(research_status, f"Latest Research task is {research_status}.")
+    else:
+        research_stage = _stage("not_run", "Research has not completed for this product.")
+
+    if facts.get("references_ready"):
+        reference_stage = _stage("ready", "Reference results and deterministic ranking are available.")
+    elif facts.get("reference_failed"):
+        reference_stage = _stage("failed", "The latest Reference build failed without a usable library.")
+    else:
+        reference_stage = _stage("not_built", "Build the Reference Library.")
+
+    if facts.get("brief_ready") and facts.get("plan_ready"):
+        design_stage = _stage("ready", "The current Design Brief and Generation Plan are available.")
+    else:
+        design_stage = _stage("not_built", "A current Design Brief and Generation Plan are required.")
+
+    if facts.get("machine_ready"):
+        validate_stage = _stage("pass", "All planned image types have an eligible candidate.")
+    elif facts.get("guard_missing"):
+        validate_stage = _stage("validation_failed", "Generated candidates still need Guard validation.")
+    elif facts.get("has_candidates"):
+        validate_stage = _stage("validation_failed", "No complete machine-ready image set is available.")
+    else:
+        validate_stage = _stage("not_run", "Generate candidates before image validation can complete.")
+
+    if facts.get("delivery_ready"):
+        deliver_stage = _stage("ready", "The canonical Delivery Manifest is ready.")
+    elif facts.get("plan_drift"):
+        deliver_stage = _stage("stale", "Final Selection has not acknowledged the current Plan.")
+    else:
+        deliver_stage = _stage("incomplete", "Final Selection and Delivery are incomplete.")
+
+    if facts.get("publish_ready"):
+        publish_stage = _stage("ready", "Export assets and the approved Listing are current.")
+    elif facts.get("listing_stale") or facts.get("package_stale"):
+        publish_stage = _stage("stale", "A saved Publish artifact belongs to an older upstream snapshot.")
+    elif facts.get("listing_validation_status") == "failed":
+        publish_stage = _stage("failed", "The current Listing did not pass deterministic validation.")
+    else:
+        publish_stage = _stage("incomplete", "Export and/or approved Listing work remains.")
+
+    setup_ready = facts.get("source_image") and facts.get("profile_ready")
+    return {
+        "setup": _stage(
+            "ready" if setup_ready else "incomplete",
+            "Source image and Product Profile are available."
+            if setup_ready else "A source image and valid Product Profile are required.",
+        ),
+        "research": research_stage,
+        "references": reference_stage,
+        "design": design_stage,
+        "validate": validate_stage,
+        "deliver": deliver_stage,
+        "publish": publish_stage,
+    }
+
+
+def next_recommended_action(state):
+    """Return exactly one deterministic navigation recommendation."""
+    facts = state.get("facts", state)
+    if facts.get("running_task"):
+        return {"title": "Monitor running task", "reason": "A product task is currently running.", "workspace": "Product"}
+    if not facts.get("source_image"):
+        return {"title": "Complete product setup", "reason": "The current product has no readable source image.", "workspace": "Product"}
+    if not facts.get("profile_ready") and facts.get("research_status") == "failed":
+        return {"title": "Review Research failure", "reason": "Research failed before producing a valid Product Profile.", "workspace": "Product"}
+    if not facts.get("profile_ready"):
+        return {"title": "Run Research", "reason": "A Product Profile is required for downstream work.", "workspace": "Product"}
+    if not facts.get("references_ready"):
+        return {"title": "Build Reference Library", "reason": "No usable Reference Library and ranking exist yet.", "workspace": "References"}
+    if not facts.get("selected_references_ready"):
+        return {"title": "Build Reference Intelligence", "reason": "References exist but no selected visual library is available.", "workspace": "References"}
+    if not facts.get("usable_template"):
+        return {"title": "Upload and analyze a Design Template", "reason": "Planning requires a reusable Design Profile.", "workspace": "Design"}
+    if not facts.get("brief_ready") or not facts.get("plan_ready"):
+        return {"title": "Build Design Plan", "reason": "Build the current Brief and evidence-based Generation Plan.", "workspace": "Design"}
+    if facts.get("plan_has_tasks") and not facts.get("has_candidates"):
+        return {"title": "Generate candidates", "reason": "The Plan has image tasks but no generated candidates.", "workspace": "Design"}
+    if facts.get("guard_missing"):
+        return {"title": "Run missing validations", "reason": "One or more candidates are missing Fidelity or Content validation.", "workspace": "Design"}
+    if facts.get("plan_drift"):
+        return {"title": "Review and acknowledge current Plan", "reason": "The Final Image Set belongs to an older Plan snapshot.", "workspace": "Publish"}
+    if facts.get("machine_ready") and not facts.get("selection_complete"):
+        return {"title": "Select final images", "reason": "Machine-ready candidates require explicit human Final Selection.", "workspace": "Publish"}
+    if not facts.get("delivery_ready"):
+        return {"title": "Complete Final Image Set", "reason": "Delivery is not ready for the current Plan.", "workspace": "Publish"}
+    if not facts.get("package_ready") or facts.get("package_stale"):
+        return {"title": "Build Export Package", "reason": "The platform Export Package is missing or stale.", "workspace": "Publish"}
+    if not facts.get("package_metadata_ready"):
+        return {"title": "Complete Package Metadata", "reason": "Platform metadata still requires preparation or manual fields.", "workspace": "Publish"}
+    if not facts.get("listing_draft_ready"):
+        return {"title": "Build Listing Draft", "reason": "No current deterministic Listing Draft exists.", "workspace": "Publish"}
+    if facts.get("listing_validation_status") != "pass" or facts.get("listing_stale"):
+        return {"title": "Review and validate Listing", "reason": "The Listing must pass validation against current facts.", "workspace": "Publish"}
+    if not facts.get("approval_ready"):
+        return {"title": "Review and approve Listing", "reason": "A current human approval is still required.", "workspace": "Publish"}
+    return {"title": "Product package ready", "reason": "Export assets and the approved Listing are current.", "workspace": "Publish"}
+
+
+def derive_product_lifecycle(product):
+    """Read existing artifacts and derive workflow state without persisting anything."""
+    base = PRODUCT_ROOT / product
+    source = product_image(base)
+    profile = load_json(base / "vision" / "product_profile.json")
+    research_tasks = get_tasks(product, "research")
+    active = next((item for item in get_tasks(product) if item.get("status") == "running"), {})
+    latest_research = research_tasks[0] if research_tasks else {}
+    reference_dir = base / "references"
+    references = load_json(reference_dir / "references.json")
+    ranked_path = reference_dir / "ranked.json"
+    provider_status = load_json(reference_dir / "provider_status.json")
+    selected_references = load_json(reference_dir / "selected_references.json")
+    brief = load_json(base / "design" / "design_brief.json")
+    plan = load_json(base / "design" / "generation_plan.json")
+    generated_dir = base / "design" / "generated"
+    metadata_paths = sorted(
+        path for path in generated_dir.glob("*_v*.json")
+        if not path.name.endswith(("_fidelity.json", "_content.json"))
+    )
+    metadata = [load_json(path) for path in metadata_paths]
+    successful = [item for item in metadata if item.get("generation_status", item.get("status")) == "success"]
+    guard_missing = any(
+        item.get("fidelity_status", "not_run") in {"not_run", "validation_failed", ""}
+        or item.get("content_status", "not_run") in {"not_run", "validation_failed", ""}
+        for item in successful
+    )
+    try:
+        delivery_state = get_delivery_state(product)
+    except (OSError, ValueError, json.JSONDecodeError):
+        delivery_state = {}
+    completeness = delivery_state.get("completeness", {})
+    delivery_manifest = load_json(base / "design" / "delivery" / "delivery_manifest.json")
+    try:
+        export_manifest = load_export_manifest(product, "1688")
+        package_manifest = load_package_manifest(product, "1688")
+        package_metadata = load_package_metadata(product, "1688")
+    except (OSError, ValueError, json.JSONDecodeError):
+        export_manifest, package_manifest, package_metadata = {}, {}, {}
+    package_current = bool(
+        package_manifest
+        and package_manifest.get("export_id") == export_manifest.get("export_id")
+        and package_manifest.get("source_delivery", {}).get("fingerprint")
+        == export_manifest.get("source_delivery_fingerprint")
+        and package_manifest.get("source_export", {}).get("fingerprint") == json_fingerprint(export_manifest)
+    )
+    metadata_current = package_metadata_is_current(package_metadata, package_manifest)
+    listing_root = base / "listing" / "1688"
+    listing_draft = load_listing_draft(product, "1688")
+    listing_validation = load_json(listing_root / "listing_validation.json")
+    try:
+        approval = get_approval_state(product, "1688")
+    except (OSError, ValueError, json.JSONDecodeError):
+        approval = {"status": "pending", "stale": False, "draft_stale": False}
+    design_memory = load_json(Path("designs") / "memory" / "design_memory.json")
+    indexed_templates = any(
+        item.get("profile_path") and Path(item["profile_path"]).is_file()
+        for item in design_memory.get("templates", [])
+        if isinstance(item, dict)
+    )
+    local_template_profiles = any(
+        path.is_file()
+        for path in (Path("designs") / "templates").glob(
+            "template_*/analysis/design_profile.json"
+        )
+    )
+    facts = {
+        "source_image": str(source) if source else "",
+        "profile_ready": bool(profile),
+        "running_task": active,
+        "research_status": latest_research.get("status", "not_run"),
+        "references_ready": bool(references.get("references")) and ranked_path.is_file(),
+        "reference_failed": provider_status.get("status") == "failed" and not references.get("references"),
+        "selected_references_ready": bool(selected_references.get("top_overall")),
+        "usable_template": indexed_templates or local_template_profiles,
+        "brief_ready": bool(brief),
+        "plan_ready": bool(plan),
+        "plan_has_tasks": bool(plan.get("tasks")),
+        "has_candidates": bool(metadata),
+        "guard_missing": guard_missing,
+        "machine_ready": completeness.get("machine_ready") is True,
+        "selection_complete": completeness.get("selection_complete") is True,
+        "plan_drift": delivery_state.get("plan_drift", {}).get("drift") is True,
+        "delivery_ready": (
+            delivery_manifest.get("status") == "ready"
+            and delivery_manifest.get("completeness", {}).get("delivery_ready") is True
+        ),
+        "export_ready": export_manifest.get("status") == "ready",
+        "package_ready": package_current and package_manifest.get("status") == "ready",
+        "package_stale": bool(package_manifest) and not package_current,
+        "package_metadata_ready": metadata_current and package_metadata.get("status") == "ready",
+        "listing_draft_ready": bool(listing_draft),
+        "listing_validation_status": listing_validation.get("status", "not_run"),
+        "listing_stale": bool(approval.get("stale") or approval.get("draft_stale")),
+        "approval_ready": approval.get("status") == "approved" and not approval.get("stale") and not approval.get("draft_stale"),
+    }
+    facts["publish_ready"] = bool(
+        facts["package_ready"]
+        and facts["listing_validation_status"] == "pass"
+        and facts["approval_ready"]
+    )
+    return {
+        "product": product,
+        "profile": profile,
+        "facts": facts,
+        "stages": _lifecycle_from_facts(facts),
+        "next_action": next_recommended_action(facts),
+        "recent_task": active or (get_tasks(product)[0] if get_tasks(product) else {}),
+        "delivery": delivery_state,
+        "export_status": export_manifest.get("status", "not_built"),
+        "package_status": package_manifest.get("status", "not_built") if package_current else "stale" if package_manifest else "not_built",
+        "listing_validation": listing_validation,
+        "approval": approval,
+    }
+
+
+def developer_mode():
+    return bool(st.session_state.get("developer_mode", False))
+
+
+def render_status_badge(status, *, help_text=None):
+    st.badge(
+        status,
+        color=UI_STATUS_COLORS.get(status, "blue"),
+        help=help_text,
+    )
+
+
+def render_request_preview(
+    provider, model, operation, application_requests,
+    maximum_network_requests, image_requests=0, retry_policy="None",
+    auto_apply=False, auto_approve=False,
+):
+    with st.container(border=True):
+        st.markdown("**Request preview**")
+        rows = (
+            ("Provider", provider), ("Model", model), ("Operation", operation),
+            ("Application requests", application_requests),
+            ("Maximum network requests", maximum_network_requests),
+            ("Image requests", image_requests), ("Retry policy", retry_policy),
+            ("Auto Apply", "Yes" if auto_apply else "No"),
+            ("Auto Approve", "Yes" if auto_approve else "No"),
+        )
+        st.dataframe(
+            [{"Field": key, "Value": str(value)} for key, value in rows],
+            hide_index=True,
+        )
+
+
+def render_actionable_error(
+    what_happened, preserved, next_step, *, details="", severity="error"
+):
+    if severity == "warning":
+        st.warning(what_happened)
+    else:
+        st.error(what_happened)
+    st.caption(f"Preserved: {preserved}")
+    st.caption(f"Next: {next_step}")
+    if details and developer_mode():
+        with st.expander("Advanced error details"):
+            st.code(str(details))
+
+
+def show_advanced_json(label, value):
+    if developer_mode():
+        with st.expander(label):
+            st.json(value)
+
+
+def _set_workspace(workspace):
+    st.session_state["workspace"] = workspace
+
+
+def render_home(product):
+    st.title("Product command center")
+    state = derive_product_lifecycle(product)
+    profile = state.get("profile", {})
+    identity = profile.get("product_identity", {})
+    base = PRODUCT_ROOT / product
+    with st.container(border=True):
+        image_column, detail_column = st.columns([1, 3], vertical_alignment="center")
+        with image_column:
+            source = product_image(base)
+            if source:
+                st.image(source, width="stretch")
+        with detail_column:
+            st.subheader(identity.get("name_en") or identity.get("name_cn") or product)
+            st.write(identity.get("name_cn") or "Product identity pending Research")
+            st.caption(profile.get("category") or "Category pending Research")
+
+    st.subheader("Lifecycle")
+    labels = (
+        ("setup", "Setup"), ("research", "Research"),
+        ("references", "References"), ("design", "Design"),
+        ("validate", "Validate"), ("deliver", "Deliver"),
+        ("publish", "Publish"),
+    )
+    with st.container(horizontal=True):
+        for key, label in labels:
+            stage = state["stages"][key]
+            with st.container(border=True):
+                st.markdown(f"**{label}**")
+                render_status_badge(stage["ui_status"], help_text=stage["reason"])
+
+    action = state["next_action"]
+    with st.container(border=True):
+        st.subheader("Next recommended action")
+        st.markdown(f"### {action['title']}")
+        st.write(action["reason"])
+        st.caption(f"Target workspace: {action['workspace']}")
+        st.button(
+            f"Go to {action['workspace']}",
+            type="primary",
+            icon=":material/arrow_forward:",
+            on_click=_set_workspace,
+            args=(action["workspace"],),
+            key=f"home_next_{product}_{action['workspace']}",
+        )
+
+    recent = state.get("recent_task", {})
+    if recent:
+        with st.container(border=True):
+            st.subheader("Current task" if recent.get("status") == "running" else "Recent result")
+            with st.container(horizontal=True):
+                st.metric("Mode", recent.get("mode", "-"), border=True)
+                st.metric("Status", recent.get("status", "unknown"), border=True)
+                st.metric("Progress", f"{recent.get('progress', 0)}%", border=True)
+                st.metric("Current Agent", recent.get("current_agent") or "-", border=True)
+            render_status_badge(ui_status(recent.get("status")))
+            if developer_mode():
+                show_task_monitor(recent)
+
+    blockers = [
+        (label, state["stages"][key]) for key, label in labels
+        if state["stages"][key]["ui_status"] in {"Warning", "Blocked", "Failed"}
+    ]
+    if blockers:
+        severity = {"Failed": 0, "Blocked": 1, "Warning": 2}
+        label, blocker = min(
+            blockers,
+            key=lambda item: severity[item[1]["ui_status"]],
+        )
+        render_actionable_error(
+            f"{label}: {blocker['reason']}",
+            "Existing successful product artifacts remain on disk.",
+            action["title"],
+            severity="warning" if blocker["ui_status"] == "Warning" else "error",
+        )
+    with st.container(horizontal=True):
+        st.metric("Generated candidates", len(list((base / "design" / "generated").glob("*_v*.png"))), border=True)
+        st.metric("Export", state.get("export_status", "not_built").upper(), border=True)
+        st.metric("Package", state.get("package_status", "not_built").upper(), border=True)
+        st.metric("Listing", state.get("listing_validation", {}).get("status", "not_run").upper(), border=True)
 
 
 def show_research_results(base, profile, decision):
@@ -325,7 +721,12 @@ def show_research_results(base, profile, decision):
         with st.container(border=True):
             st.subheader("Competitor data")
             if competitors:
-                st.json(competitors)
+                competitor_rows = competitors.get("results", competitors.get("competitors", []))
+                if isinstance(competitor_rows, list):
+                    st.write(f"{len(competitor_rows)} competitor records available.")
+                else:
+                    st.write("Competitor research is available.")
+                show_advanced_json("Advanced competitor JSON", competitors)
             else:
                 st.markdown(load_text(base / "competitor" / "report.md"))
     with research_right:
@@ -380,7 +781,8 @@ def show_production_results(base):
             st.subheader("Image strategy")
             image_strategy = load_json(base / "intelligence" / "image_strategy.json")
             if image_strategy:
-                st.json(image_strategy)
+                st.write(image_strategy.get("summary") or "Image strategy is available.")
+                show_advanced_json("Advanced image strategy JSON", image_strategy)
             else:
                 st.markdown(first_text([base / "package" / "images" / "visual_strategy.md"]))
             generated_images = sorted((base / "generated" / "images").glob("*"))
@@ -453,8 +855,7 @@ def show_design_template(record):
             st.write("**Confidence:**", profile.get("confidence", {}))
 
         if profile:
-            with st.expander("View Design Profile JSON"):
-                st.json(profile)
+            show_advanced_json("Advanced Design Profile JSON", profile)
 
 
 def show_generation_plan(plan):
@@ -496,10 +897,14 @@ def show_generation_plan(plan):
             st.metric("Applied", "Yes" if preference_context.get("applied") else "No", border=True)
         if preference_context.get("status") == "early_signal":
             st.info("Preferences observed but not applied yet.")
-        with st.expander("Applied signals and task adjustments"):
-            st.json(preference_context.get("adjustments", []))
-        with st.expander("Ignored preference signals"):
-            st.json(preference_context.get("ignored_signals", []))
+        show_advanced_json(
+            "Advanced applied signals and task adjustments",
+            preference_context.get("adjustments", []),
+        )
+        show_advanced_json(
+            "Advanced ignored preference signals",
+            preference_context.get("ignored_signals", []),
+        )
     tasks = plan.get("tasks", [])
     if not tasks:
         st.warning("No applicable image tasks were planned from the available evidence.")
@@ -530,14 +935,14 @@ def show_generation_plan(plan):
                 st.write("**Preference adjustments:**", task_adjustments)
             if task.get("reference_fallback_used"):
                 st.caption("Category references unavailable; Top Overall fallback was used.")
-            with st.expander("Generation prompt"):
-                st.write(task.get("generation_prompt", ""))
-            with st.expander("Edit instructions"):
-                for instruction in task.get("edit_instructions", []):
-                    st.markdown(f"- {instruction}")
-            with st.expander("Negative constraints"):
-                for constraint in task.get("negative_constraints", []):
-                    st.markdown(f"- {constraint}")
+            if developer_mode():
+                with st.expander("Advanced prompt and constraints"):
+                    st.write("**Generation prompt**")
+                    st.write(task.get("generation_prompt", ""))
+                    st.write("**Edit instructions**")
+                    st.write(task.get("edit_instructions", []))
+                    st.write("**Negative constraints**")
+                    st.write(task.get("negative_constraints", []))
 
 
 def _show_generated_candidate(product, generated_dir, metadata_path, shortlist_candidate, recommended):
@@ -613,12 +1018,13 @@ def _show_generated_candidate(product, generated_dir, metadata_path, shortlist_c
             st.write("**Reasons:**", shortlist_candidate.get("reasons", []))
         if metadata.get("user_rating"):
             st.caption(f"Current rating: {metadata['user_rating']}")
-        with st.expander("Candidate details"):
-            st.write("**Provider / Model:**", metadata.get("provider", "-"), metadata.get("model", "-"))
-            st.write("**Template:**", metadata.get("template_id") or "-")
-            st.write("**Reference IDs:**", metadata.get("reference_ids", []))
-            st.write("**Prompt:**", metadata.get("generation_prompt", ""))
-            st.json(metadata)
+        if developer_mode():
+            with st.expander("Advanced candidate details"):
+                st.write("**Provider / Model:**", metadata.get("provider", "-"), metadata.get("model", "-"))
+                st.write("**Template:**", metadata.get("template_id") or "-")
+                st.write("**Reference IDs:**", metadata.get("reference_ids", []))
+                st.write("**Prompt:**", metadata.get("generation_prompt", ""))
+                st.json(metadata)
         eligible_guards = {
             item.get("guard") for item in (retry_plan or {}).get("items", [])
         }
@@ -740,7 +1146,7 @@ def show_generated_design_images(product):
                     product, generated_dir, path, candidate,
                     bool(candidate and candidate.get("image") == recommended),
                 )
-    if legacy:
+    if legacy and developer_mode():
         st.markdown("### Legacy outputs")
         st.caption("Created before multi-candidate batches; history is preserved without migration.")
         for path in legacy:
@@ -960,10 +1366,11 @@ def show_export_center(product):
         st.write("**Status:**", package_manifest.get("status", "unknown").upper())
         st.write("**Assets:**", len(package_assets))
         st.write("**Warnings:**", package_warnings)
-        st.write(
-            "**Source Delivery:**",
-            package_manifest.get("source_delivery", {}).get("fingerprint", "")[:16] or "-",
-        )
+        if developer_mode():
+            st.write(
+                "**Source Delivery:**",
+                package_manifest.get("source_delivery", {}).get("fingerprint", "")[:16] or "-",
+            )
         st.write("**Created:**", package_manifest.get("created_at", "-") or "-")
         if package_assets:
             st.dataframe(
@@ -979,8 +1386,7 @@ def show_export_center(product):
                 hide_index=True,
                 width="stretch",
             )
-        with st.expander("View 1688 Package Manifest"):
-            st.json(package_manifest)
+        show_advanced_json("Advanced 1688 Package Manifest", package_manifest)
 
     st.markdown("### Package Metadata")
     metadata_current = package_metadata_is_current(package_metadata, package_manifest)
@@ -1050,11 +1456,11 @@ def show_export_center(product):
             "Source": field.get("source") or field.get("reason") or "-",
         })
     st.dataframe(metadata_rows, hide_index=True, width="stretch")
-    st.write("**Source Package:**", package_metadata.get("source_package_fingerprint", "")[:16] or "-")
+    if developer_mode():
+        st.write("**Source Package:**", package_metadata.get("source_package_fingerprint", "")[:16] or "-")
     if package_metadata.get("validation_errors"):
         st.warning(package_metadata["validation_errors"])
-    with st.expander("View Package Metadata JSON"):
-        st.json(package_metadata)
+    show_advanced_json("Advanced Package Metadata JSON", package_metadata)
 
 
 def _show_feedback_trend(label, items):
@@ -1114,8 +1520,7 @@ def render_listing_studio(product):
             width="stretch",
         )
         st.write("**Unknown fields:**", envelope.get("unknown_fields", []))
-        with st.expander("View Fact Envelope JSON"):
-            st.json(envelope)
+        show_advanced_json("Advanced Fact Envelope JSON", envelope)
     else:
         st.info("Build a Fact Envelope from the current Package Metadata first.")
 
@@ -1302,14 +1707,13 @@ def render_listing_studio(product):
                 )
                 st.write("**Transformation:**", item.get("transformation_type", "-"))
                 st.write("**Validation:**", item.get("validation_status", "pending"))
-        with st.expander("View Listing Draft JSON"):
-            st.json(draft)
+        show_advanced_json("Advanced Listing Draft JSON", draft)
     else:
         st.info("No current 1688 Listing Draft.")
 
     st.subheader("AI Rewrite")
     st.caption(
-        "OPTIONAL REWRITE — Mock-only in V2.1C-3A. The deterministic Draft remains canonical until you explicitly apply a PASS candidate."
+        "OPTIONAL REWRITE — Dashboard defaults to Mock. The deterministic Draft remains canonical until you explicitly apply a PASS candidate."
     )
     rewrite_status = rewrite.get("status_record", {})
     with st.container(horizontal=True):
@@ -1330,7 +1734,16 @@ def render_listing_studio(product):
         key=f"listing_rewrite_scenario_{product}",
         help="Test-only deterministic scenarios. No external model is called.",
     )
-    st.write("**Estimated application-level requests:** 1")
+    render_request_preview(
+        "mock",
+        "mock-rewrite-v1",
+        "Generate optional Listing Rewrite candidate",
+        1,
+        0,
+        retry_policy="No retry",
+        auto_apply=False,
+        auto_approve=False,
+    )
     if st.button(
         "Generate AI Rewrite",
         key=f"listing_generate_rewrite_{product}",
@@ -1361,7 +1774,8 @@ def render_listing_studio(product):
             st.warning("Rewrite Validation WARNING")
         else:
             st.error("Rewrite Validation FAILED")
-        st.write("**Source Draft fingerprint:**", rewrite.get("source", {}).get("draft_fingerprint", ""))
+        if developer_mode():
+            st.write("**Source Draft fingerprint:**", rewrite.get("source", {}).get("draft_fingerprint", ""))
 
         comparison_rows = [{
             "Field": "Title",
@@ -1395,8 +1809,7 @@ def render_listing_studio(product):
             else:
                 st.success("AI Rewrite applied. Revalidate the canonical Draft before approval.")
                 st.rerun()
-        with st.expander("View AI Rewrite JSON"):
-            st.json(rewrite)
+        show_advanced_json("Advanced AI Rewrite JSON", rewrite)
     else:
         st.info("No successful AI Rewrite candidate. Generate is always explicit and never runs on refresh.")
 
@@ -1448,22 +1861,21 @@ def render_listing_studio(product):
                 st.error(f"Rejection failed: {exc}")
             else:
                 st.rerun()
-    with st.expander("View Listing Validation JSON"):
-        st.json(validation)
-    with st.expander("View Listing Approval JSON"):
-        st.json(approval)
+    show_advanced_json("Advanced Listing Validation JSON", validation)
+    show_advanced_json("Advanced Listing Approval JSON", approval)
 
-    st.subheader("Legacy Listing")
-    st.warning("LEGACY / UNVERIFIED — never used as facts, current Draft, or approval input.")
-    legacy = _listing_legacy_outputs(product)
-    if not legacy:
-        st.caption("No Legacy Listing outputs found for this product.")
-    for label, path in legacy:
-        with st.expander(f"LEGACY / UNVERIFIED · {label}"):
-            if path.suffix == ".json":
-                st.json(load_json(path))
-            else:
-                st.text(load_text(path, ""))
+    if developer_mode():
+        st.subheader("Legacy Listing")
+        st.warning("LEGACY / UNVERIFIED — never used as facts, current Draft, or approval input.")
+        legacy = _listing_legacy_outputs(product)
+        if not legacy:
+            st.caption("No Legacy Listing outputs found for this product.")
+        for label, path in legacy:
+            with st.expander(f"LEGACY / UNVERIFIED · {label}"):
+                if path.suffix == ".json":
+                    st.json(load_json(path))
+                else:
+                    st.text(load_text(path, ""))
 
 
 def show_design_feedback():
@@ -1513,11 +1925,10 @@ def show_design_feedback():
                     "user_reported": quality.get("user_reported", []),
                 },
             )
-            with st.expander("Feedback JSON"):
-                st.json(entry)
+            show_advanced_json("Advanced Feedback JSON", entry)
 
 
-def render_design_studio():
+def render_design_studio(design_product):
     st.title("🎨 Design Studio")
     st.caption("Image → Gemini structural analysis → Design Profile → Design Memory")
 
@@ -1577,22 +1988,12 @@ def render_design_studio():
 
     st.subheader("Design generation foundation")
     st.caption("Product + Design Profile + Selected References → Brief → Generation Plan")
-    products = get_products()
-    if not products:
+    if not design_product:
         st.info("Create a product before building a Design Brief.")
     elif not valid_records:
         st.warning("Upload and analyze a Design Template before building a Design Brief.")
     else:
-        preferred_product = st.session_state.get("selected_product")
-        if preferred_product not in products:
-            preferred_product = products[0]
-        if st.session_state.get("design_generation_product") not in products:
-            st.session_state["design_generation_product"] = preferred_product
-        design_product = st.selectbox(
-            "Product",
-            products,
-            key="design_generation_product",
-        )
+        st.write("**Current product:**", design_product)
         existing_brief = load_json(
             PRODUCT_ROOT / design_product / "design" / "design_brief.json"
         )
@@ -1667,8 +2068,7 @@ def render_design_studio():
             PRODUCT_ROOT / design_product / "design" / "generation_plan.json"
         )
         if current_brief:
-            with st.expander("Preview Design Brief"):
-                st.json(current_brief)
+            show_advanced_json("Advanced Design Brief JSON", current_brief)
         if current_plan:
             st.subheader("Preview Generation Plan")
             show_generation_plan(current_plan)
@@ -1720,6 +2120,16 @@ def render_design_studio():
             )
             total_requested_images = len(selected_tasks) * int(candidate_count or 2)
             st.info(f"You are about to generate {total_requested_images} images.")
+            render_request_preview(
+                design_provider,
+                os.getenv("DESIGN_IMAGE_MODEL", "gemini-3.1-flash-image")
+                if design_provider == "gemini" else "mock-design-image-v1",
+                "Generate Design Image candidates",
+                total_requested_images,
+                total_requested_images,
+                image_requests=total_requested_images,
+                retry_policy="At most 1 retry for 429/503 per image",
+            )
             high_cost_required = design_provider == "gemini" and total_requested_images > 4
             confirm_high_cost = False
             if high_cost_required:
@@ -1782,8 +2192,6 @@ def render_design_studio():
                     st.warning(f"{failures} image task(s) failed; successful outputs were preserved.")
                 st.rerun()
             show_generated_design_images(design_product)
-            show_final_image_set(design_product)
-            show_export_center(design_product)
             show_design_feedback()
 
     st.subheader("Design Template Library")
@@ -1857,8 +2265,7 @@ def show_intelligence_cards(references, visual_by_id, category_key):
                 )
             analysis = visual_by_id.get(reference.get("reference_id"))
             if analysis:
-                with st.expander("View visual analysis JSON"):
-                    st.json(analysis)
+                show_advanced_json("Advanced visual analysis JSON", analysis)
 
 
 def render_references_workspace(product):
@@ -1876,6 +2283,15 @@ def render_references_workspace(product):
         st.write("**English:**", identity.get("name_en") or "-")
         st.write("**日本語：**", identity.get("name_jp") or "-")
         st.caption(profile.get("category") or "Category unavailable")
+        reference_provider = os.getenv("REFERENCE_PROVIDER", "mock").lower()
+        render_request_preview(
+            reference_provider,
+            "SerpAPI Google Lens + Shopping" if reference_provider == "serpapi" else "mock-reference-v1",
+            "Build Reference Library",
+            7 if reference_provider == "serpapi" else 1,
+            7 if reference_provider == "serpapi" else 0,
+            retry_policy="No automatic provider fallback",
+        )
         if st.button(
             "Build Reference Library",
             type="primary",
@@ -1905,7 +2321,7 @@ def render_references_workspace(product):
         st.info("Build the Reference Library to create queries and ranked results.")
         return
 
-    if provider_status:
+    if provider_status and developer_mode():
         st.subheader("Provider status")
         with st.container(horizontal=True):
             st.metric("Provider", provider_status.get("provider") or "-", border=True)
@@ -1936,6 +2352,14 @@ def render_references_workspace(product):
             st.warning(provider_status["error"])
 
     st.subheader("Reference Intelligence")
+    render_request_preview(
+        "Gemini Vision",
+        os.getenv("GEMINI_MODEL", "configured Gemini Vision model"),
+        "Download and analyze selected Reference images",
+        15,
+        15,
+        retry_policy="Single-image failure isolation; no unlimited retry",
+    )
     if st.button(
         "Build Reference Intelligence",
         type="secondary",
@@ -2004,10 +2428,8 @@ def render_references_workspace(product):
     with premium_tab:
         show_reference_cards(ranked_data.get("premium", []))
 
-    with st.expander("View references.json"):
-        st.json(references_data)
-    with st.expander("View ranked.json"):
-        st.json(ranked_data)
+    show_advanced_json("Advanced references.json", references_data)
+    show_advanced_json("Advanced ranked.json", ranked_data)
 
     if selected_data:
         st.subheader("Selected visual reference library")
@@ -2029,106 +2451,111 @@ def render_references_workspace(product):
         for tab, key in zip(category_tabs, category_keys):
             with tab:
                 show_intelligence_cards(selected_data.get(key, []), visual_by_id, key)
-        with st.expander("View visual_analysis.json"):
-            st.json(visual_data)
-        with st.expander("View selected_references.json"):
-            st.json(selected_data)
+        show_advanced_json("Advanced visual_analysis.json", visual_data)
+        show_advanced_json("Advanced selected_references.json", selected_data)
 
 
-# Sidebar: persistent product workflow entry points.
+def render_publish_workspace(product):
+    st.title("Publish")
+    st.caption("Canonical assets → platform package → deterministic Listing → human approval")
+    assets_tab, export_tab, listing_tab = st.tabs(["Assets", "Export", "Listing"])
+    with assets_tab:
+        show_final_image_set(product)
+    with export_tab:
+        show_export_center(product)
+    with listing_tab:
+        render_listing_studio(product)
+
+
+def _most_recent_product(product_names):
+    activity = {name: 0 for name in product_names}
+    for name in product_names:
+        root = PRODUCT_ROOT / name
+        try:
+            timestamps = [root.stat().st_mtime]
+            timestamps.extend(
+                path.stat().st_mtime for path in root.rglob("*") if path.is_file()
+            )
+            activity[name] = max(timestamps, default=0)
+        except OSError:
+            pass
+    for task in get_tasks():
+        name = task.get("product")
+        if name in activity:
+            activity[name] = max(activity[name], task.get("_mtime", 0))
+    return max(product_names, key=lambda name: (activity[name], name))
+
+
+# Sidebar: one navigation and product context shared by every workspace.
 st.sidebar.title("AI Product Studio")
 workspace = st.sidebar.segmented_control(
     "Workspace",
-    ["Product Studio", "References", "Design Studio", "Listing Studio"],
-    default="Product Studio",
+    WORKSPACES,
+    default="Home",
     key="workspace",
 )
-st.sidebar.caption("Research → decision → production")
+st.sidebar.caption("Setup → Research → References → Design → Publish")
+st.sidebar.toggle("Developer Mode", key="developer_mode", value=False)
 
-if workspace == "Design Studio":
-    render_design_studio()
-    st.stop()
-
-if workspace == "References":
-    reference_products = get_products()
-    if not reference_products:
-        st.sidebar.info("Create a product before building references.")
-        st.stop()
-    selected_reference_product = st.session_state.get("selected_product")
-    if selected_reference_product not in reference_products:
-        selected_reference_product = reference_products[0]
-    if st.session_state.get("reference_product_selector") not in reference_products:
-        st.session_state["reference_product_selector"] = selected_reference_product
-    reference_product = st.sidebar.selectbox(
-        "Reference product",
-        reference_products,
-        key="reference_product_selector",
-    )
-    st.session_state["selected_product"] = reference_product
-    render_references_workspace(reference_product)
-    st.stop()
-
-if workspace == "Listing Studio":
-    listing_products = get_products()
-    if not listing_products:
-        st.sidebar.info("Create a product before preparing a Listing.")
-        st.stop()
-    selected_listing_product = st.session_state.get("selected_product")
-    if selected_listing_product not in listing_products:
-        selected_listing_product = listing_products[0]
-    if st.session_state.get("listing_product_selector") not in listing_products:
-        st.session_state["listing_product_selector"] = selected_listing_product
-    listing_product = st.sidebar.selectbox(
-        "Listing product",
-        listing_products,
-        key="listing_product_selector",
-    )
-    st.session_state["selected_product"] = listing_product
-    render_listing_studio(listing_product)
-    st.stop()
+if workspace == "Product":
+    st.sidebar.divider()
+    st.sidebar.subheader("New product")
+    with st.sidebar.form("new_product_form"):
+        uploaded_file = st.file_uploader(
+            "Product image",
+            type=["jpg", "jpeg", "png", "webp"],
+        )
+        new_product_name = st.text_input("Product name (optional)")
+        create_product_clicked = st.form_submit_button(
+            "Create product",
+            type="primary",
+            width="stretch",
+        )
+    if create_product_clicked:
+        if uploaded_file is None:
+            st.sidebar.error("Upload a jpg, jpeg, png, or webp image.")
+        else:
+            created_product = create_product(uploaded_file, new_product_name or None)
+            st.session_state["current_product"] = created_product
+            st.rerun()
 
 st.sidebar.divider()
-st.sidebar.subheader("New product")
-
-with st.sidebar.form("new_product_form"):
-    uploaded_file = st.file_uploader(
-        "Product image",
-        type=["jpg", "jpeg", "png", "webp"],
-    )
-    new_product_name = st.text_input("Product name (optional)")
-    create_product_clicked = st.form_submit_button(
-        "Create product",
-        type="primary",
-        width="stretch",
-    )
-
-if create_product_clicked:
-    if uploaded_file is None:
-        st.sidebar.error("Upload a jpg, jpeg, png, or webp image.")
-    else:
-        created_product = create_product(uploaded_file, new_product_name or None)
-        st.session_state["selected_product"] = created_product
-        st.session_state["product_selector"] = created_product
-        st.rerun()
-
-st.sidebar.divider()
-st.sidebar.subheader("Product library")
+st.sidebar.subheader("Current product")
 products = get_products()
 if not products:
-    st.sidebar.info("Create the first product to begin.")
+    st.sidebar.info("Create the first product in the Product workspace.")
     st.title("AI Product Studio")
-    st.info("Upload a product image in the sidebar.")
+    st.info("Go to Product and upload a product image to begin.")
+    if workspace != "Product":
+        st.button(
+            "Go to Product",
+            type="primary",
+            on_click=_set_workspace,
+            args=("Product",),
+            icon=":material/add_box:",
+        )
     st.stop()
 
-selected_product = st.session_state.get("selected_product")
+selected_product = st.session_state.get("current_product")
 if selected_product not in products:
-    selected_product = products[0]
-if st.session_state.get("product_selector") not in products:
-    st.session_state["product_selector"] = selected_product
-
-product = st.sidebar.selectbox("Product", products, key="product_selector")
+    selected_product = _most_recent_product(products)
+    st.session_state["current_product"] = selected_product
+product = st.sidebar.selectbox("Product", products, key="current_product")
 st.session_state["selected_product"] = product
 st.sidebar.caption(f"Current: {product}")
+
+if workspace == "Home":
+    render_home(product)
+    st.stop()
+if workspace == "References":
+    render_references_workspace(product)
+    st.stop()
+if workspace == "Design":
+    render_design_studio(product)
+    st.stop()
+if workspace == "Publish":
+    render_publish_workspace(product)
+    st.stop()
 
 base = PRODUCT_ROOT / product
 profile = load_json(base / "vision" / "product_profile.json")
@@ -2207,6 +2634,7 @@ with st.container(border=True):
         st.info("Full Production becomes available after Research finishes.")
 
     full_label = "Full Production running…" if full_running else "Run Full Production"
+    st.caption("Optional / Advanced production pipeline — not required for Design or Publish.")
     if st.button(
         full_label,
         disabled=not bool(research_complete) or bool(full_running),
