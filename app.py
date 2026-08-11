@@ -858,7 +858,7 @@ def show_design_template(record):
             show_advanced_json("Advanced Design Profile JSON", profile)
 
 
-def show_generation_plan(plan):
+def show_generation_plan(plan, summary_only=False):
     st.info("Planning only — no image has been generated yet.")
     image_set = plan.get("image_set_strategy")
     if image_set:
@@ -905,6 +905,9 @@ def show_generation_plan(plan):
             "Advanced ignored preference signals",
             preference_context.get("ignored_signals", []),
         )
+    if summary_only:
+        show_advanced_json("Advanced Generation Plan JSON", plan)
+        return
     tasks = plan.get("tasks", [])
     if not tasks:
         st.warning("No applicable image tasks were planned from the available evidence.")
@@ -945,16 +948,24 @@ def show_generation_plan(plan):
                     st.write(task.get("negative_constraints", []))
 
 
-def _show_generated_candidate(product, generated_dir, metadata_path, shortlist_candidate, recommended):
+def _show_generated_candidate(
+    product, generated_dir, metadata_path, shortlist_candidate, recommended,
+    final_selected=False,
+):
     metadata = load_json(metadata_path)
     output = Path(metadata.get("output_image", ""))
     with st.container(border=True):
         st.badge("GENERATED")
         if recommended:
             st.badge("RECOMMENDED FOR HUMAN REVIEW", color="green")
+        if final_selected:
+            st.badge("FINAL SELECTED", color="blue")
         if metadata.get("user_rating") == "keep":
             st.badge("USER KEEP", color="blue")
-        st.write(f"**Candidate #{metadata.get('candidate_index', 1)} · {metadata.get('version', '-')}**")
+        st.write(
+            f"**{str(metadata.get('image_type', 'image')).replace('_', ' ').title()} · "
+            f"Candidate #{metadata.get('candidate_index', 1)} · {metadata.get('version', '-')}**"
+        )
         if metadata.get("status") == "success" and output.is_file():
             st.image(output, width="stretch")
         elif metadata.get("status") == "failed":
@@ -965,8 +976,27 @@ def _show_generated_candidate(product, generated_dir, metadata_path, shortlist_c
         content = load_json(content_path) if content_path else {}
         fidelity_status = metadata.get("fidelity_status", fidelity.get("fidelity_status", "not_run"))
         content_status = metadata.get("content_status", content.get("content_status", "not_run"))
-        st.write(f"**Fidelity:** {fidelity_status} · {metadata.get('fidelity_score', fidelity.get('score', '-'))}")
-        st.write(f"**Content:** {content_status} · {metadata.get('content_score', content.get('score', '-'))}")
+        with st.container(horizontal=True):
+            st.badge(
+                f"Fidelity {str(fidelity_status).upper()}",
+                color="green" if fidelity_status == "pass" else "orange" if fidelity_status == "warning" else "red" if fidelity_status == "failed" else "gray",
+            )
+            st.badge(
+                f"Content {str(content_status).upper()}",
+                color="green" if content_status == "pass" else "orange" if content_status == "warning" else "red" if content_status == "failed" else "gray",
+            )
+        if fidelity_status == "warning":
+            st.warning("Fidelity warning: " + "; ".join(map(str, fidelity.get("notes", []) or ["Some product details could not be verified."])))
+        elif fidelity_status == "failed":
+            for field, label in (("added_components", "Added"), ("missing_components", "Missing"), ("duplicated_components", "Duplicated"), ("altered_components", "Altered")):
+                if fidelity.get(field):
+                    st.error(f"{label} components: {', '.join(map(str, fidelity[field]))}")
+        if content_status == "warning":
+            st.warning("Content warning: " + "; ".join(map(str, content.get("notes", []) or ["Some visible text could not be verified."])))
+        elif content_status == "failed":
+            for field, label in (("unsupported_claims", "Unsupported claims"), ("foreign_product_terms", "Foreign product terms"), ("brand_or_model_leakage", "Brand/model leakage"), ("reference_text_leakage", "Reference text leakage")):
+                if content.get(field):
+                    st.error(f"{label}: {', '.join(map(str, content[field]))}")
         retry_plan = None
         if metadata.get("generation_status", metadata.get("status")) == "success" and output.is_file():
             try:
@@ -986,12 +1016,14 @@ def _show_generated_candidate(product, generated_dir, metadata_path, shortlist_c
             attempts = validation.get("attempts", state.get("attempts", 0))
             last_at = validation.get("last_attempt_at", validation.get("validated_at", ""))
             last_error = validation.get("last_error", metadata.get(f"{guard}_error", ""))
-            st.caption(
-                f"{guard.title()} attempts: {attempts} · "
-                f"Last validation: {last_at or '-'}"
-            )
-            if last_error:
-                st.caption(f"Last validation error: {last_error}")
+            guard_status = fidelity_status if guard == "fidelity" else content_status
+            if guard_status not in {"pass", "warning", "failed"} or last_error:
+                st.caption(
+                    f"{guard.title()} attempts: {attempts} · "
+                    f"Last validation: {last_at or '-'}"
+                )
+                if last_error:
+                    st.caption(f"Last validation error: {last_error}")
         actual_failures = []
         if fidelity_status == "failed" and any(
             fidelity.get(field) for field in (
@@ -1025,6 +1057,12 @@ def _show_generated_candidate(product, generated_dir, metadata_path, shortlist_c
                 st.write("**Reference IDs:**", metadata.get("reference_ids", []))
                 st.write("**Prompt:**", metadata.get("generation_prompt", ""))
                 st.json(metadata)
+                if fidelity:
+                    st.markdown("**Fidelity sidecar**")
+                    st.json(fidelity)
+                if content:
+                    st.markdown("**Content sidecar**")
+                    st.json(content)
         eligible_guards = {
             item.get("guard") for item in (retry_plan or {}).get("items", [])
         }
@@ -1098,6 +1136,15 @@ def show_generated_design_images(product):
         (item.get("generation_batch_id"), item.get("task_id")): item
         for item in shortlist.get("batches", [])
     }
+    try:
+        delivery_state = get_delivery_state(product)
+    except (OSError, ValueError, json.JSONDecodeError):
+        delivery_state = {}
+    final_images = {
+        item.get("selected_candidate", {}).get("image")
+        for item in delivery_state.get("types", [])
+        if item.get("selected")
+    }
     batched = {}
     legacy = []
     for path in metadata_files:
@@ -1145,15 +1192,19 @@ def show_generated_design_images(product):
                 _show_generated_candidate(
                     product, generated_dir, path, candidate,
                     bool(candidate and candidate.get("image") == recommended),
+                    load_json(path).get("output_image") in final_images,
                 )
     if legacy and developer_mode():
         st.markdown("### Legacy outputs")
         st.caption("Created before multi-candidate batches; history is preserved without migration.")
         for path in legacy:
-            _show_generated_candidate(product, generated_dir, path, {}, False)
+            _show_generated_candidate(
+                product, generated_dir, path, {}, False,
+                load_json(path).get("output_image") in final_images,
+            )
 
 
-def show_final_image_set(product):
+def show_final_image_set(product, allow_selection=True):
     st.subheader("Final Image Set")
     st.caption(
         "Keep / Reject records feedback. Final Select is a separate, explicit canonical delivery decision."
@@ -1179,6 +1230,17 @@ def show_final_image_set(product):
         )
         st.metric("Plan drift", "Yes" if state.get("plan_drift", {}).get("drift") else "No", border=True)
         st.metric("Needs review", "Yes" if completeness.get("needs_review") else "No", border=True)
+    missing_types = [
+        item.get("image_type", "image")
+        for item in state.get("types", []) if not item.get("selected_valid")
+    ]
+    if missing_types:
+        st.warning("Missing planned types: " + ", ".join(missing_types))
+    delivery_manifest = load_json(
+        PRODUCT_ROOT / product / "design" / "delivery" / "delivery_manifest.json"
+    )
+    if delivery_manifest:
+        show_advanced_json("Advanced Delivery Manifest JSON", delivery_manifest)
 
     drift = state.get("plan_drift", {})
     if drift.get("drift"):
@@ -1189,7 +1251,7 @@ def show_final_image_set(product):
         st.warning("Selections affected by task changes: " + ", ".join(drift["stale_image_types"]))
     if state.get("orphaned_selections"):
         st.warning("Selections no longer present in the current Plan are retained as orphaned history.")
-    if st.button(
+    if allow_selection and st.button(
         "Review and acknowledge current Plan",
         key=f"ack_delivery_plan_{product}",
         icon=":material/fact_check:",
@@ -1233,7 +1295,7 @@ def show_final_image_set(product):
                     if not selected.get("eligible"):
                         st.error("This selection is no longer eligible.")
                         st.write(selected.get("eligibility_reasons", []))
-                    if st.button(
+                    if allow_selection and st.button(
                         "Remove from Final Set",
                         key=f"remove_final_{product}_{image_type}",
                         icon=":material/remove_circle:",
@@ -1244,6 +1306,8 @@ def show_final_image_set(product):
                             st.error(f"Could not remove selection: {exc}")
                         else:
                             st.rerun()
+            if not allow_selection:
+                continue
             try:
                 eligible = get_eligible_candidates(product, image_type)
             except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -1359,6 +1423,7 @@ def show_export_center(product):
     if package_manifest and not package_current:
         st.warning("The saved Package belongs to an older Export/Delivery snapshot and is not current.")
     if not package_current:
+        show_advanced_json("Advanced 1688 Export Manifest", export_manifest)
         st.info("No current 1688 Package Manifest is available.")
         return
     with st.container(border=True):
@@ -1387,6 +1452,7 @@ def show_export_center(product):
                 width="stretch",
             )
         show_advanced_json("Advanced 1688 Package Manifest", package_manifest)
+        show_advanced_json("Advanced 1688 Export Manifest", export_manifest)
 
     st.markdown("### Package Metadata")
     metadata_current = package_metadata_is_current(package_metadata, package_manifest)
@@ -1532,10 +1598,13 @@ def render_listing_studio(product):
             "I understand this will replace my manually edited draft.",
             key=f"listing_overwrite_manual_{product}",
         )
-    with st.container(horizontal=True):
+    st.subheader("Next listing action")
+    if not envelope:
         if st.button(
             "Build Fact Envelope",
             key=f"listing_facts_{product}",
+            type="primary",
+            width="stretch",
             icon=":material/fact_check:",
         ):
             try:
@@ -1544,9 +1613,12 @@ def render_listing_studio(product):
                 st.error(f"Fact Envelope failed: {exc}")
             else:
                 st.rerun()
+    elif not draft:
         if st.button(
             "Build 1688 Draft",
             key=f"listing_draft_{product}",
+            type="primary",
+            width="stretch",
             disabled=not bool(envelope) or (manual_draft and not overwrite_manual),
             icon=":material/edit_document:",
         ):
@@ -1560,9 +1632,12 @@ def render_listing_studio(product):
                 st.error(f"Listing Draft failed: {exc}")
             else:
                 st.rerun()
+    elif not validation or validation.get("status") not in {"pass", "failed"}:
         if st.button(
             "Validate Draft",
             key=f"listing_validate_{product}",
+            type="primary",
+            width="stretch",
             disabled=not bool(draft),
             icon=":material/policy:",
         ):
@@ -1572,6 +1647,24 @@ def render_listing_studio(product):
                 st.error(f"Listing validation failed: {exc}")
             else:
                 st.rerun()
+    else:
+        st.success("Deterministic Listing validation is current.")
+    if developer_mode():
+        with st.expander("Developer rebuild controls"):
+            st.caption("Rebuild actions may replace current deterministic artifacts.")
+            with st.container(horizontal=True):
+                if st.button("Rebuild Fact Envelope", key=f"listing_facts_rebuild_{product}"):
+                    build_fact_envelope(product)
+                    st.rerun()
+                if st.button(
+                    "Rebuild 1688 Draft", key=f"listing_draft_rebuild_{product}",
+                    disabled=manual_draft and not overwrite_manual,
+                ):
+                    build_listing_draft(product, "1688", overwrite_manual=overwrite_manual)
+                    st.rerun()
+                if st.button("Revalidate Draft", key=f"listing_validate_rebuild_{product}"):
+                    validate_listing_draft(product, "1688")
+                    st.rerun()
 
     st.subheader("1688 Draft")
     if draft:
@@ -1928,7 +2021,7 @@ def show_design_feedback():
             show_advanced_json("Advanced Feedback JSON", entry)
 
 
-def render_design_studio(design_product):
+def _render_design_studio_legacy(design_product):
     st.title("🎨 Design Studio")
     st.caption("Image → Gemini structural analysis → Design Profile → Design Memory")
 
@@ -2201,6 +2294,189 @@ def render_design_studio(design_product):
         show_design_template(record)
 
 
+DESIGN_STEPS = ["1 Template", "2 Plan", "3 Generate", "4 Review", "5 Finalize"]
+
+
+def _design_template_step(records):
+    st.subheader("Choose a design language")
+    valid_records = [record for record in records if record.get("profile")]
+    if valid_records:
+        record_by_id = {record["template_id"]: record for record in valid_records}
+        template_ids = list(record_by_id)
+        selected = st.session_state.get("design_selected_template")
+        if selected not in template_ids:
+            selected = template_ids[0]
+        selected = st.selectbox(
+            "Design Template", template_ids, index=template_ids.index(selected),
+            format_func=lambda value: record_by_id[value].get("profile", {}).get("template_identity", {}).get("name", value),
+            key="design_template_step_select",
+        )
+        st.session_state["design_selected_template"] = selected
+        record = record_by_id[selected]
+        if record.get("source_path") and Path(record["source_path"]).is_file():
+            st.image(record["source_path"], width=360)
+        profile = record.get("profile", {})
+        st.caption(
+            f"Style: {', '.join(profile.get('style_tags', [])) or 'unknown'} · "
+            f"Layout: {profile.get('layout', {}).get('summary', 'unknown')}"
+        )
+        show_advanced_json("Advanced selected Design Profile", profile)
+    else:
+        st.warning("Analyze a Design Template before planning images.")
+
+    with st.expander("Upload and learn new templates"):
+        with st.form("design_template_form_progressive"):
+            files = st.file_uploader(
+                "Template images", type=["jpg", "jpeg", "png", "webp"],
+                accept_multiple_files=True, key="design_template_files_progressive",
+            )
+            name = st.text_input("Template name (optional)", key="design_template_name_progressive")
+            analyze = st.form_submit_button("Analyze & Learn Template", type="primary")
+        if analyze:
+            if not files:
+                st.error("Upload at least one template image.")
+            else:
+                failures = []
+                for index, file in enumerate(files, 1):
+                    template_name = name if len(files) == 1 else f"{name} {index}" if name else Path(file.name).stem
+                    try:
+                        learn_template(file.getvalue(), file.name, template_name)
+                    except Exception as exc:
+                        failures.append(f"{file.name}: {exc}")
+                if failures:
+                    for failure in failures:
+                        st.error(failure)
+                if len(failures) < len(files):
+                    st.success(f"Learned {len(files) - len(failures)} template(s).")
+                    st.rerun()
+    with st.expander("Template Library"):
+        if not records:
+            st.info("No learned templates yet.")
+        for record in reversed(records):
+            show_design_template(record)
+
+
+def _design_plan_step(product, records):
+    st.subheader("Build the evidence-based image plan")
+    valid = {record["template_id"]: record for record in records if record.get("profile")}
+    brief_path = PRODUCT_ROOT / product / "design" / "design_brief.json"
+    plan_path = PRODUCT_ROOT / product / "design" / "generation_plan.json"
+    brief = load_json(brief_path)
+    plan = load_json(plan_path)
+    template_id = st.session_state.get("design_selected_template") or brief.get("template", {}).get("template_id")
+    if template_id not in valid and valid:
+        template_id = next(iter(valid))
+    modes = ["template_strict", "template_inspired", "reference_driven"]
+    current_mode = brief.get("design_mode", "template_inspired")
+    if current_mode not in modes:
+        current_mode = "template_inspired"
+    mode = st.selectbox("Design Mode", modes, index=modes.index(current_mode), key="design_plan_mode")
+    references = load_json(PRODUCT_ROOT / product / "references" / "selected_references.json")
+    recommended = references.get("top_overall", [])[:5]
+    st.write("**Template:**", template_id or "Not selected")
+    st.write("**Recommended references:**", [item.get("reference_id") for item in recommended] or "Not available")
+    if st.button(
+        "Rebuild Plan" if plan else "Build Plan", type="primary", width="stretch",
+        disabled=not bool(template_id and recommended), key=f"build_design_brief_progressive_{product}",
+    ):
+        try:
+            build_design_foundation(product, template_id, mode)
+        except Exception as exc:
+            st.error(f"Design foundation failed: {exc}")
+        else:
+            st.success("Design Brief and Generation Plan are ready.")
+            st.rerun()
+    if not recommended:
+        st.info("Build Reference Intelligence before creating a Plan.")
+    if plan:
+        st.success(f"Plan ready · {len(plan.get('tasks', []))} applicable image task(s)")
+        show_generation_plan(plan, summary_only=True)
+    if brief:
+        show_advanced_json("Advanced Design Brief JSON", brief)
+
+
+def _design_generate_step(product, records):
+    st.subheader("Generate selected candidates")
+    design_dir = PRODUCT_ROOT / product / "design"
+    plan = load_json(design_dir / "generation_plan.json")
+    brief = load_json(design_dir / "design_brief.json")
+    tasks = plan.get("tasks", [])
+    if not tasks:
+        st.info("Build a Generation Plan first.")
+        return
+    task_by_id = {task["task_id"]: task for task in tasks if task.get("task_id")}
+    defaults = [task["task_id"] for task in tasks if task.get("image_type") in {"hero", "feature"}][:2]
+    selected = st.multiselect(
+        "Image tasks — maximum 2 per run", list(task_by_id), default=defaults,
+        format_func=lambda value: f"{task_by_id[value].get('image_type', 'image').title()} — {value}",
+        key="design_image_tasks_progressive",
+    )
+    provider = st.selectbox("Provider", ["mock", "gemini"], key="design_image_provider_progressive")
+    size = st.selectbox("Resolution", ["1K", "2K"], key="design_image_size_progressive")
+    count = st.segmented_control("Candidates per task", [1, 2, 3], default=2, key="design_candidate_count_progressive") or 2
+    total = len(selected) * int(count)
+    st.info(f"You are about to generate {total} image(s).")
+    render_request_preview(
+        provider, os.getenv("DESIGN_IMAGE_MODEL", "gemini-3.1-flash-image") if provider == "gemini" else "mock-design-image-v1",
+        "Generate Design Image candidates", total, total, image_requests=total,
+        retry_policy="At most 1 retry for 429/503 per image",
+    )
+    confirm = False
+    if provider == "gemini" and total > 4:
+        st.warning("Gemini requests above 4 images require explicit confirmation.")
+        confirm = st.checkbox(f"I confirm this {total}-image Gemini request", key=f"confirm_design_cost_progressive_{product}")
+    if len(selected) > 2:
+        st.warning("Select at most two image tasks per run.")
+    if st.button(
+        "Generate Selected", type="primary", width="stretch",
+        disabled=not selected or len(selected) > 2 or (provider == "gemini" and total > 4 and not confirm),
+        key=f"generate_design_images_progressive_{product}",
+    ):
+        with st.spinner("Generating selected candidates…"):
+            results = execute_selected_tasks(
+                product, selected, provider_name=provider, image_size=size,
+                candidate_count=int(count), confirm_high_cost=confirm,
+            )
+        successes = sum(item.get("generation_status", item.get("status")) == "success" for item in results)
+        if successes:
+            st.success(f"Generated {successes} image(s).")
+        if successes < len(results):
+            st.warning(f"{len(results) - successes} candidate(s) failed; successful outputs were preserved.")
+        st.rerun()
+    st.caption("Candidate review, Guard details, Keep / Reject, and retry controls are in step 4 Review.")
+    show_advanced_json("Advanced Generation Plan JSON", plan)
+    show_advanced_json("Advanced Design Brief JSON", brief)
+
+
+def render_design_studio(design_product):
+    st.title("🎨 Design Studio")
+    st.caption("Template → Plan → Generate → Review → Finalize")
+    if not design_product:
+        st.info("Create or select a product to begin.")
+        return
+    records = load_template_records()
+    step = st.segmented_control(
+        "Design workflow", DESIGN_STEPS,
+        default=None if "design_step" in st.session_state else "1 Template",
+        key="design_step",
+    ) or "1 Template"
+    st.caption(f"Current product: {design_product}")
+    if step == "1 Template":
+        _design_template_step(records)
+    elif step == "2 Plan":
+        _design_plan_step(design_product, records)
+    elif step == "3 Generate":
+        _design_generate_step(design_product, records)
+    elif step == "4 Review":
+        st.subheader("Review generated candidates")
+        st.caption("Machine Guards inform the decision; only you can Keep or Reject a candidate.")
+        show_generated_design_images(design_product)
+        with st.expander("Design Feedback trends"):
+            show_design_feedback()
+    else:
+        show_final_image_set(design_product, allow_selection=True)
+
+
 def show_reference_cards(references):
     if not references:
         st.info("No references in this category yet.")
@@ -2455,12 +2731,22 @@ def render_references_workspace(product):
         show_advanced_json("Advanced selected_references.json", selected_data)
 
 
+def _navigate_to_design_finalize():
+    st.session_state["workspace"] = "Design"
+    st.session_state["design_step"] = "5 Finalize"
+
+
 def render_publish_workspace(product):
     st.title("Publish")
     st.caption("Canonical assets → platform package → deterministic Listing → human approval")
     assets_tab, export_tab, listing_tab = st.tabs(["Assets", "Export", "Listing"])
     with assets_tab:
-        show_final_image_set(product)
+        st.caption("Read-only delivery view. Final Selection is managed in Design → Finalize.")
+        st.button(
+            "Go to Design Finalize", key=f"go_design_finalize_{product}",
+            on_click=_navigate_to_design_finalize,
+        )
+        show_final_image_set(product, allow_selection=False)
     with export_tab:
         show_export_center(product)
     with listing_tab:
@@ -2491,7 +2777,7 @@ st.sidebar.title("AI Product Studio")
 workspace = st.sidebar.segmented_control(
     "Workspace",
     WORKSPACES,
-    default="Home",
+    default=None if "workspace" in st.session_state else "Home",
     key="workspace",
 )
 st.sidebar.caption("Setup → Research → References → Design → Publish")
