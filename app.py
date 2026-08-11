@@ -43,6 +43,17 @@ from agents.export.package_metadata_builder import (
     load_package_metadata,
     package_metadata_is_current,
 )
+from agents.listing import (
+    approve_listing,
+    build_fact_envelope,
+    build_listing_draft,
+    get_approval_state,
+    load_fact_envelope,
+    load_listing_draft,
+    reject_listing,
+    save_listing_edits,
+    validate_listing_draft,
+)
 from agents.pipeline_modes import select_agents
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
@@ -1052,6 +1063,204 @@ def _show_feedback_trend(label, items):
         st.markdown(f"- {item.get('value', '-')} — {item.get('count', 0)} feedback")
 
 
+def _listing_legacy_outputs(product):
+    base = PRODUCT_ROOT / product
+    candidates = {
+        "Amazon title": base / "output" / "platform" / "amazon" / "title.md",
+        "Amazon bullets": base / "output" / "platform" / "amazon" / "bullets.md",
+        "Listing optimization": base / "output" / "listing_optimization.json",
+        "Intelligence strategy": base / "intelligence" / "strategy.json",
+        "Ads creative": base / "output" / "ads" / "ads_creative.json",
+    }
+    return [(label, path) for label, path in candidates.items() if path.is_file()]
+
+
+def render_listing_studio(product):
+    st.title("Listing Studio")
+    st.caption(
+        "Verified facts → deterministic draft → deterministic validation → human approval"
+    )
+    envelope = load_fact_envelope(product)
+    draft = load_listing_draft(product, "1688")
+    validation = load_json(PRODUCT_ROOT / product / "listing" / "1688" / "listing_validation.json")
+    approval = get_approval_state(product, "1688")
+
+    with st.container(horizontal=True):
+        st.metric("Product", product, border=True)
+        st.metric("Facts", len(envelope.get("verified_facts", [])), border=True)
+        st.metric("Draft", draft.get("status", "not built").upper(), border=True)
+        st.metric("Validation", validation.get("status", "not run").upper(), border=True)
+        approval_label = "STALE" if approval.get("stale") else approval.get("status", "pending").upper()
+        st.metric("Approval", approval_label, border=True)
+
+    st.subheader("Verified facts")
+    if envelope:
+        st.dataframe(
+            [
+                {
+                    "Fact": item.get("value"),
+                    "Field": item.get("field"),
+                    "Source": item.get("source"),
+                    "Confidence": item.get("confidence"),
+                    "Claim type": item.get("claim_type"),
+                }
+                for item in envelope.get("verified_facts", [])
+            ],
+            hide_index=True,
+            width="stretch",
+        )
+        st.write("**Unknown fields:**", envelope.get("unknown_fields", []))
+        with st.expander("View Fact Envelope JSON"):
+            st.json(envelope)
+    else:
+        st.info("Build a Fact Envelope from the current Package Metadata first.")
+
+    with st.container(horizontal=True):
+        if st.button(
+            "Build Fact Envelope",
+            key=f"listing_facts_{product}",
+            icon=":material/fact_check:",
+        ):
+            try:
+                build_fact_envelope(product)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                st.error(f"Fact Envelope failed: {exc}")
+            else:
+                st.rerun()
+        if st.button(
+            "Build 1688 Draft",
+            key=f"listing_draft_{product}",
+            disabled=not bool(envelope),
+            icon=":material/edit_document:",
+        ):
+            try:
+                build_listing_draft(product, "1688")
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                st.error(f"Listing Draft failed: {exc}")
+            else:
+                st.rerun()
+        if st.button(
+            "Validate Draft",
+            key=f"listing_validate_{product}",
+            disabled=not bool(draft),
+            icon=":material/policy:",
+        ):
+            try:
+                validate_listing_draft(product, "1688")
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                st.error(f"Listing validation failed: {exc}")
+            else:
+                st.rerun()
+
+    st.subheader("1688 Draft")
+    if draft:
+        with st.form(f"listing_edit_{product}", border=True):
+            edited_title = st.text_input(
+                "Title",
+                value=draft.get("title", {}).get("generated_text", ""),
+            )
+            edited_points = st.text_area(
+                "Selling points (one per line)",
+                value="\n".join(
+                    item.get("generated_text", "") for item in draft.get("selling_points", [])
+                ),
+                height=150,
+            )
+            save_edits = st.form_submit_button(
+                "Save human edits",
+                icon=":material/save:",
+            )
+        if save_edits:
+            try:
+                save_listing_edits(
+                    product,
+                    edited_title,
+                    edited_points.splitlines(),
+                    "1688",
+                )
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                st.error(f"Could not save Listing edits: {exc}")
+            else:
+                st.rerun()
+        st.write("**Material:**", draft.get("material", {}).get("value") or "-")
+        st.write("**Category:**", draft.get("category", {}).get("value") or "-")
+        st.write("**Image assets:**", [item.get("path") for item in draft.get("image_assets", [])])
+        for index, item in enumerate(draft.get("selling_points", []), start=1):
+            with st.expander(f"Selling point {index}: {item.get('generated_text', '')}"):
+                st.write("**Source facts:**", item.get("source_fact_ids", []))
+                st.write("**Transformation:**", item.get("transformation_type", "-"))
+                st.write("**Validation:**", item.get("validation_status", "pending"))
+        with st.expander("View Listing Draft JSON"):
+            st.json(draft)
+    else:
+        st.info("No current 1688 Listing Draft.")
+
+    st.subheader("Validation and human approval")
+    if validation:
+        if validation.get("status") == "pass":
+            st.success("Validation PASS")
+        elif validation.get("status") == "warning":
+            st.warning("Validation WARNING — approval remains disabled.")
+        else:
+            st.error("Validation FAILED")
+        if validation.get("errors"):
+            st.write("**Errors:**", validation["errors"])
+        if validation.get("warnings"):
+            st.write("**Warnings:**", validation["warnings"])
+        st.dataframe(validation.get("field_results", []), hide_index=True, width="stretch")
+    else:
+        st.info("Validate the current Draft before approval.")
+    if approval.get("stale"):
+        st.warning("The saved human decision is stale and does not apply to the current Draft.")
+    elif approval.get("draft_stale"):
+        st.warning("The Draft source data changed. Rebuild and validate before approval.")
+    else:
+        st.write("**Human decision:**", approval.get("status", "pending").upper())
+    approval_note = st.text_input("Approval or rejection note", key=f"listing_note_{product}")
+    with st.container(horizontal=True):
+        if st.button(
+            "Approve Listing",
+            key=f"listing_approve_{product}",
+            type="primary",
+            disabled=validation.get("status") != "pass" or approval.get("draft_stale", False),
+            icon=":material/verified:",
+        ):
+            try:
+                approve_listing(product, "1688", approval_note)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                st.error(f"Approval failed: {exc}")
+            else:
+                st.rerun()
+        if st.button(
+            "Reject Listing",
+            key=f"listing_reject_{product}",
+            disabled=not bool(draft),
+            icon=":material/cancel:",
+        ):
+            try:
+                reject_listing(product, "1688", approval_note)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                st.error(f"Rejection failed: {exc}")
+            else:
+                st.rerun()
+    with st.expander("View Listing Validation JSON"):
+        st.json(validation)
+    with st.expander("View Listing Approval JSON"):
+        st.json(approval)
+
+    st.subheader("Legacy Listing")
+    st.warning("LEGACY / UNVERIFIED — never used as facts, current Draft, or approval input.")
+    legacy = _listing_legacy_outputs(product)
+    if not legacy:
+        st.caption("No Legacy Listing outputs found for this product.")
+    for label, path in legacy:
+        with st.expander(f"LEGACY / UNVERIFIED · {label}"):
+            if path.suffix == ".json":
+                st.json(load_json(path))
+            else:
+                st.text(load_text(path, ""))
+
+
 def show_design_feedback():
     memory = load_feedback_memory()
     preferences = load_preferences()
@@ -1625,7 +1834,7 @@ def render_references_workspace(product):
 st.sidebar.title("AI Product Studio")
 workspace = st.sidebar.segmented_control(
     "Workspace",
-    ["Product Studio", "References", "Design Studio"],
+    ["Product Studio", "References", "Design Studio", "Listing Studio"],
     default="Product Studio",
     key="workspace",
 )
@@ -1652,6 +1861,25 @@ if workspace == "References":
     )
     st.session_state["selected_product"] = reference_product
     render_references_workspace(reference_product)
+    st.stop()
+
+if workspace == "Listing Studio":
+    listing_products = get_products()
+    if not listing_products:
+        st.sidebar.info("Create a product before preparing a Listing.")
+        st.stop()
+    selected_listing_product = st.session_state.get("selected_product")
+    if selected_listing_product not in listing_products:
+        selected_listing_product = listing_products[0]
+    if st.session_state.get("listing_product_selector") not in listing_products:
+        st.session_state["listing_product_selector"] = selected_listing_product
+    listing_product = st.sidebar.selectbox(
+        "Listing product",
+        listing_products,
+        key="listing_product_selector",
+    )
+    st.session_state["selected_product"] = listing_product
+    render_listing_studio(listing_product)
     st.stop()
 
 st.sidebar.divider()
