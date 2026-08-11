@@ -1,7 +1,8 @@
 {
   "schema_version": "2.0",
   "platform": "1688",
-  "profile_version": "1.0",
+  "profile_version": "1.1",
+  "primary_language": "zh-CN",
   "fields": {
     "title": {
       "required": true
@@ -18,6 +19,66 @@
     },
     "image_assets": {
       "required": true
+    }
+  },
+  "copy_policy": {
+    "title": {
+      "max_fragments": 3,
+      "max_compatibility_items": 2,
+      "field_priority": {
+        "identity": 100,
+        "brand": 90,
+        "category": 80,
+        "material": 70,
+        "feature": 60,
+        "compatibility": 10
+      }
+    },
+    "selling_points": {
+      "max_items": 5,
+      "max_compatibility_items_per_point": 3,
+      "field_priority": {
+        "feature": 70,
+        "installation": 60,
+        "compatibility": 50,
+        "package_content": 40,
+        "material": 30,
+        "dimension": 20
+      }
+    },
+    "low_information_values": [
+      "plastic",
+      "synthetic",
+      "synthetic material",
+      "generic material",
+      "mixed material",
+      "unknown"
+    ],
+    "canonical_aliases": [],
+    "phrase_map": {
+      "usbcharging": {
+        "text": "支持USB充电",
+        "selling_point_priority": 90,
+        "prohibited_extensions": ["fast charging", "voltage", "charger included"]
+      },
+      "cordless": {
+        "text": "无线使用",
+        "selling_point_priority": 100
+      },
+      "multiplecleaningnozzles": {
+        "text": "多个清洁吸头",
+        "selling_point_priority": 80
+      },
+      "adhesive": {
+        "text": "背胶粘贴安装",
+        "selling_point_priority": 60,
+        "prohibited_extensions": ["easy", "quick", "10 seconds", "tool-free"]
+      },
+      "carbonfiberpattern": {
+        "text": "碳纤维纹理",
+        "title_priority": 65,
+        "prohibited_extensions": ["real", "genuine", "material"]
+      }
     }
   }
 }

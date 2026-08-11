@@ -6,7 +6,8 @@ from datetime import datetime
 from agents.export.export_agent import json_fingerprint
 from agents.export.package_metadata_builder import load_package_metadata
 
-from .draft_agent import _safe_copy, draft_fingerprint, load_listing_draft
+from .copy_quality import load_copy_policy, safe_phrase_for_fact
+from .draft_agent import draft_fingerprint, load_listing_draft
 from .fact_builder import (
     _atomic_write,
     fact_envelope_fingerprint,
@@ -20,13 +21,15 @@ UNSUPPORTED_MODIFIERS = (
     "premium", "professional", "best seller", "hot sale", "high quality",
     "ultra durable", "long lasting", "strong", "powerful", "fast", "easy",
     "quick", "perfect", "universal", "military grade", "爆款", "热销",
-    "高品质", "强劲", "快速", "快充", "完美", "通用", "易安装",
+    "durable", "high performance", "高品质", "强劲", "快速", "快充",
+    "完美", "通用", "全系", "易安装", "轻松安装", "快速安装", "无需工具",
+    "耐用", "高性能",
 )
 MATERIAL_MISREPRESENTATIONS = (
     "real carbon fiber", "genuine carbon fiber", "carbon fiber material",
     "真碳纤维", "纯碳纤维",
 )
-NUMBER_PATTERN = re.compile(r"(?<![\w])\d+(?:[.,×xX*]\d+)*(?:\s*[a-zA-Z%]+)?", re.UNICODE)
+NUMBER_PATTERN = re.compile(r"(?<![\w])\d+(?:[.,×xX*]\d+)*", re.UNICODE)
 
 
 def _all_copy(draft):
@@ -47,12 +50,19 @@ def _normalized_copy(value):
     return re.sub(r"[\s,，。;；:：、·_\-/]+", "", str(value)).casefold()
 
 
-def _copy_is_entailed(field, text, cited_facts):
+def _copy_is_entailed(field, text, cited_facts, policy):
     normalized = _normalized_copy(text)
+    if field.startswith("selling_points") and cited_facts and all(
+        fact.get("claim_type") == "compatibility" for fact in cited_facts
+    ):
+        expected = "适用于 " + "、".join(
+            str(fact.get("value", "")).strip() for fact in cited_facts
+        )
+        return normalized == _normalized_copy(expected)
     allowed = []
     for fact in cited_facts:
         exact = str(fact.get("value", ""))
-        safe = _safe_copy(fact)
+        safe, _, _ = safe_phrase_for_fact(fact, policy)
         allowed.extend((exact, safe))
         if fact.get("claim_type") == "material":
             allowed.append(safe.removesuffix(" 材质"))
@@ -74,6 +84,7 @@ def validate_listing_draft(product, platform="1688", now=None):
     warnings = []
     field_results = []
     facts = {item.get("fact_id"): item for item in envelope.get("verified_facts", [])}
+    _, policy = load_copy_policy(platform)
     fact_text = " ".join(str(item.get("value", "")) for item in facts.values())
     allowed_numbers = _numbers(fact_text)
     verified_brand = {
@@ -88,6 +99,14 @@ def validate_listing_draft(product, platform="1688", now=None):
         errors.append("Listing Fact Envelope changed; rebuild Draft")
     if draft.get("source_package_metadata", {}).get("fingerprint") != json_fingerprint(metadata):
         errors.append("Package Metadata changed; Draft is stale")
+    if draft.get("copy_policy", {}).get("fingerprint") != json_fingerprint(policy):
+        errors.append("Copy Policy changed; rebuild Draft")
+
+    point_ids = [item.get("point_id") for item in draft.get("selling_points", [])]
+    if any(not point_id for point_id in point_ids):
+        errors.append("every Selling Point requires a stable point_id")
+    if len(point_ids) != len(set(point_ids)):
+        errors.append("Selling Point IDs must be unique")
 
     for field, text, source_ids in _all_copy(draft):
         messages = []
@@ -97,7 +116,7 @@ def validate_listing_draft(product, platform="1688", now=None):
         if missing:
             messages.append(f"unknown fact IDs: {', '.join(missing)}")
         cited_facts = [facts[fact_id] for fact_id in source_ids if fact_id in facts]
-        if cited_facts and not _copy_is_entailed(field, text, cited_facts):
+        if cited_facts and not _copy_is_entailed(field, text, cited_facts, policy):
             messages.append("copy contains content not entailed by its cited Facts")
         leaked_numbers = sorted(_numbers(text) - allowed_numbers)
         if leaked_numbers:

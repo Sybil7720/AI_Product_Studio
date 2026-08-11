@@ -13,6 +13,13 @@ from .fact_builder import (
     listing_paths,
     load_fact_envelope,
 )
+from .copy_quality import (
+    build_draft_quality,
+    build_selling_point_candidates,
+    build_title_fragments,
+    load_copy_policy,
+    make_point_id,
+)
 
 
 SCHEMA_VERSION = "2.0"
@@ -43,47 +50,8 @@ def _facts_by_field(envelope):
     return result
 
 
-def _first(fields, *names):
-    for name in names:
-        if fields.get(name):
-            return fields[name][0]
-    return None
-
-
 def _text(value):
     return str(value).strip() if value not in (None, "") else ""
-
-
-def _is_finish(value):
-    lowered = _text(value).casefold()
-    return any(marker in lowered for marker in ("pattern", "texture", "finish", "look", "纹理"))
-
-
-def _safe_copy(fact):
-    value = _text(fact.get("value"))
-    claim_type = fact.get("claim_type")
-    lowered = value.casefold()
-    if claim_type == "material":
-        if _is_finish(value):
-            return value.replace("Carbon Fiber Pattern", "碳纤维纹理").replace("carbon fiber pattern", "碳纤维纹理")
-        return value if value.endswith("材质") else f"{value} 材质"
-    if claim_type == "feature":
-        if "usb charging" in lowered:
-            return "支持 USB 充电"
-        if "cordless" in lowered:
-            return "无线使用"
-        if "multiple cleaning nozzles" in lowered:
-            return "多个清洁吸头"
-        return value
-    if claim_type == "installation":
-        if "adhesive" in lowered or "背胶" in value:
-            return "背胶粘贴安装"
-        return value
-    if claim_type == "compatibility":
-        return f"适用于 {value}"
-    if claim_type == "dimension":
-        return f"尺寸 {value}"
-    return value
 
 
 def _field_record(facts, transformation="exact"):
@@ -97,48 +65,29 @@ def _field_record(facts, transformation="exact"):
     }
 
 
-def build_listing_draft(product, platform="1688", now=None):
+def build_listing_draft(product, platform="1688", now=None, overwrite_manual=False):
     profile = _profile(platform)
+    existing = load_listing_draft(product, platform)
+    if existing.get("origin") == "human_edit" and not overwrite_manual:
+        raise ValueError("Existing human-edited Draft requires explicit overwrite confirmation")
     envelope = load_fact_envelope(product)
     if not envelope:
         raise FileNotFoundError("Build Listing Fact Envelope first")
+    facts = list(envelope.get("verified_facts", []))
     fields = _facts_by_field(envelope)
-    name = _first(fields, "product_name_cn", "product_name_en", "product_name_jp", "product_name")
-    if not name:
+    _, policy = load_copy_policy(platform)
+    title_result = build_title_fragments(facts, policy)
+    if not title_result["fragments"]:
         raise ValueError("No verified product name is available")
-    title_facts = [name]
-    materials = fields.get("material", [])
-    if materials:
-        title_facts.extend(materials[:2])
-    category = _first(fields, "category")
-    if category and _text(category["value"]).casefold() not in _text(name["value"]).casefold():
-        title_facts.append(category)
-    title_parts = []
-    for fact in title_facts:
-        part = _safe_copy(fact).removesuffix(" 材质") if fact.get("claim_type") == "material" else _safe_copy(fact)
-        if part and part.casefold() not in {item.casefold() for item in title_parts}:
-            title_parts.append(part)
+    title_facts = [item["fact"] for item in title_result["fragments"]]
     title = {
-        "generated_text": " ".join(title_parts),
+        "generated_text": " ".join(item["text"] for item in title_result["fragments"]),
         "source_fact_ids": [item["fact_id"] for item in title_facts],
         "transformation_type": "deterministic_composition",
         "status": "draft",
     }
-    candidates = []
-    for field in ("feature", "installation", "compatibility", "dimension"):
-        candidates.extend(fields.get(field, []))
-    selling_points = []
-    max_items = profile.get("fields", {}).get("selling_points", {}).get("max_items", 5)
-    claims = {item.get("fact_id"): item for item in envelope.get("allowed_claims", [])}
-    for fact in candidates[:max_items]:
-        allowed = claims.get(fact["fact_id"], {})
-        selling_points.append({
-            "generated_text": _safe_copy(fact),
-            "source_fact_ids": [fact["fact_id"]],
-            "transformation_type": "conservative_paraphrase",
-            "validation_status": "pending",
-            "prohibited_extensions": allowed.get("forbidden_extensions", []),
-        })
+    selling_result = build_selling_point_candidates(facts, policy)
+    selling_points = selling_result["selling_points"]
     image_facts = fields.get("image_asset", [])
     image_assets = [{"path": _text(item["value"]), "source_fact_ids": [item["fact_id"]]} for item in image_facts]
     metadata_source = envelope.get("source_package_metadata", {})
@@ -152,14 +101,25 @@ def build_listing_draft(product, platform="1688", now=None):
             "fingerprint": fact_envelope_fingerprint(envelope),
         },
         "source_package_metadata": dict(metadata_source),
+        "copy_policy": {
+            "platform": platform,
+            "profile_version": profile.get("profile_version", ""),
+            "primary_language": profile.get("primary_language", ""),
+            "fingerprint": json_fingerprint(policy),
+        },
         "status": "needs_review",
+        "origin": "deterministic",
         "title": title,
         "selling_points": selling_points,
-        "material": _field_record(materials, "exact"),
+        "material": _field_record(fields.get("material", []), "exact"),
         "category": _field_record(fields.get("category", []), "exact"),
+        "compatibility": _field_record(fields.get("compatibility", []), "exact"),
         "image_assets": image_assets,
         "warnings": list(envelope.get("unknown_fields", [])),
     }
+    result["draft_quality"] = build_draft_quality(
+        title_result, selling_result, title, selling_points
+    )
     result["draft_fingerprint"] = draft_fingerprint(result)
     _atomic_write(listing_paths(product, platform)["draft"], result)
     return result
@@ -173,21 +133,62 @@ def save_listing_edits(product, title, selling_points, platform="1688", now=None
     if not title:
         raise ValueError("Title cannot be empty")
     draft["title"]["generated_text"] = title
-    existing = draft.get("selling_points", [])
+    envelope = load_fact_envelope(product)
+    valid_fact_ids = {
+        fact.get("fact_id") for fact in envelope.get("verified_facts", [])
+        if fact.get("claim_type") != "asset"
+    }
+    existing = {item.get("point_id"): item for item in draft.get("selling_points", [])}
     updated = []
-    for index, text in enumerate(selling_points):
-        clean = str(text).strip()
+    seen_point_ids = set()
+    for item in selling_points:
+        if not isinstance(item, dict):
+            raise ValueError("Selling Point edits must preserve structured provenance")
+        clean = str(item.get("generated_text", "")).strip()
         if not clean:
             continue
-        base = dict(existing[index]) if index < len(existing) else {
-            "source_fact_ids": [], "transformation_type": "human_edit",
-            "prohibited_extensions": [],
-        }
-        base.update({"generated_text": clean, "validation_status": "pending"})
+        source_ids = list(dict.fromkeys(item.get("source_fact_ids", [])))
+        if not source_ids:
+            raise ValueError("Every Selling Point requires explicit supporting Facts")
+        unknown = [fact_id for fact_id in source_ids if fact_id not in valid_fact_ids]
+        if unknown:
+            raise ValueError(f"Unknown supporting Fact IDs: {', '.join(unknown)}")
+        point_id = item.get("point_id") or make_point_id(source_ids, "human")
+        if point_id in seen_point_ids:
+            raise ValueError("Duplicate Selling Point ID")
+        seen_point_ids.add(point_id)
+        previous = existing.get(point_id, {})
+        base = dict(previous)
+        base.update({
+            "point_id": point_id,
+            "generated_text": clean,
+            "source_fact_ids": source_ids,
+            "transformation_type": (
+                previous.get("transformation_type", "human_edit")
+                if previous.get("generated_text") == clean and previous.get("source_fact_ids") == source_ids
+                else "human_edit"
+            ),
+            "validation_status": "pending",
+            "prohibited_extensions": item.get(
+                "prohibited_extensions", previous.get("prohibited_extensions", [])
+            ),
+        })
         updated.append(base)
     draft["selling_points"] = updated
     draft["created_at"] = now or datetime.now().isoformat()
     draft["status"] = "needs_review"
+    draft["origin"] = "human_edit"
+    draft["manual_edited_at"] = draft["created_at"]
+    draft["title"]["transformation_type"] = "human_edit"
+    quality = dict(draft.get("draft_quality", {}))
+    quality["status"] = "warning"
+    quality["warnings"] = sorted(set(
+        list(quality.get("warnings", [])) + ["manual edits require deterministic validation"]
+    ))
+    metrics = dict(quality.get("metrics", {}))
+    metrics["selling_point_count"] = len(updated)
+    quality["metrics"] = metrics
+    draft["draft_quality"] = quality
     draft["draft_fingerprint"] = draft_fingerprint(draft)
     _atomic_write(listing_paths(product, platform)["draft"], draft)
     return draft
@@ -197,8 +198,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("product")
     parser.add_argument("--platform", default="1688")
+    parser.add_argument("--overwrite-manual", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(build_listing_draft(args.product, args.platform), ensure_ascii=False, indent=2))
+    print(json.dumps(
+        build_listing_draft(args.product, args.platform, overwrite_manual=args.overwrite_manual),
+        ensure_ascii=False,
+        indent=2,
+    ))
 
 
 if __name__ == "__main__":

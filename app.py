@@ -1115,6 +1115,14 @@ def render_listing_studio(product):
     else:
         st.info("Build a Fact Envelope from the current Package Metadata first.")
 
+    manual_draft = draft.get("origin") == "human_edit"
+    overwrite_manual = False
+    if manual_draft:
+        st.warning("This Draft contains saved human edits. Rebuilding will replace them.")
+        overwrite_manual = st.checkbox(
+            "I understand this will replace my manually edited draft.",
+            key=f"listing_overwrite_manual_{product}",
+        )
     with st.container(horizontal=True):
         if st.button(
             "Build Fact Envelope",
@@ -1130,11 +1138,15 @@ def render_listing_studio(product):
         if st.button(
             "Build 1688 Draft",
             key=f"listing_draft_{product}",
-            disabled=not bool(envelope),
+            disabled=not bool(envelope) or (manual_draft and not overwrite_manual),
             icon=":material/edit_document:",
         ):
             try:
-                build_listing_draft(product, "1688")
+                build_listing_draft(
+                    product,
+                    "1688",
+                    overwrite_manual=overwrite_manual,
+                )
             except (OSError, ValueError, json.JSONDecodeError) as exc:
                 st.error(f"Listing Draft failed: {exc}")
             else:
@@ -1154,17 +1166,91 @@ def render_listing_studio(product):
 
     st.subheader("1688 Draft")
     if draft:
+        quality = draft.get("draft_quality", {})
+        metrics = quality.get("metrics", {})
+        st.write("**Draft origin:**", draft.get("origin", "deterministic"))
+        if draft.get("manual_edited_at"):
+            st.write("**Manual edited:**", draft["manual_edited_at"])
+        st.markdown("#### Draft quality")
+        with st.container(horizontal=True):
+            st.metric("Quality", quality.get("status", "unknown").upper(), border=True)
+            st.metric("Title facts", metrics.get("title_fact_count", 0), border=True)
+            st.metric("Selling points", metrics.get("selling_point_count", 0), border=True)
+            st.metric("Low-information skipped", metrics.get("low_information_fact_skipped", 0), border=True)
+            st.metric("Duplicates removed", metrics.get("duplicates_removed", 0), border=True)
+            st.metric(
+                "Compatibility omitted",
+                metrics.get("compatibility_items_omitted_from_title", 0)
+                + metrics.get("compatibility_items_omitted_from_selling_points", 0),
+                border=True,
+            )
+        if quality.get("warnings"):
+            st.warning(quality["warnings"])
+
+        editable_facts = {
+            item.get("fact_id"): item
+            for item in envelope.get("verified_facts", [])
+            if item.get("fact_id") and item.get("claim_type") != "asset"
+        }
+        point_edits = []
         with st.form(f"listing_edit_{product}", border=True):
             edited_title = st.text_input(
                 "Title",
                 value=draft.get("title", {}).get("generated_text", ""),
             )
-            edited_points = st.text_area(
-                "Selling points (one per line)",
-                value="\n".join(
-                    item.get("generated_text", "") for item in draft.get("selling_points", [])
+            st.markdown("**Structured Selling Points**")
+            for index, item in enumerate(draft.get("selling_points", []), start=1):
+                point_id = item.get("point_id", f"legacy_point_{index}")
+                with st.container(border=True):
+                    text_value = st.text_input(
+                        f"Selling point {index}",
+                        value=item.get("generated_text", ""),
+                        key=f"listing_point_text_{product}_{point_id}",
+                    )
+                    source_ids = st.multiselect(
+                        f"Supporting Facts for point {index}",
+                        list(editable_facts),
+                        default=[
+                            fact_id for fact_id in item.get("source_fact_ids", [])
+                            if fact_id in editable_facts
+                        ],
+                        format_func=lambda fact_id: (
+                            f"{editable_facts[fact_id].get('field')}: "
+                            f"{editable_facts[fact_id].get('value')}"
+                        ),
+                        key=f"listing_point_facts_{product}_{point_id}",
+                    )
+                    order = st.number_input(
+                        f"Order for point {index}",
+                        min_value=1,
+                        max_value=max(1, len(draft.get("selling_points", [])) + 1),
+                        value=index,
+                        step=1,
+                        key=f"listing_point_order_{product}_{point_id}",
+                    )
+                    remove = st.checkbox(
+                        f"Remove selling point {index}",
+                        key=f"listing_point_remove_{product}_{point_id}",
+                    )
+                point_edits.append((order, remove, {
+                    **item,
+                    "point_id": point_id,
+                    "generated_text": text_value,
+                    "source_fact_ids": source_ids,
+                }))
+            st.markdown("**Optional new Selling Point**")
+            new_point_text = st.text_input(
+                "New Selling Point text",
+                key=f"listing_new_point_text_{product}",
+            )
+            new_point_facts = st.multiselect(
+                "Supporting Facts for new Selling Point",
+                list(editable_facts),
+                format_func=lambda fact_id: (
+                    f"{editable_facts[fact_id].get('field')}: "
+                    f"{editable_facts[fact_id].get('value')}"
                 ),
-                height=150,
+                key=f"listing_new_point_facts_{product}",
             )
             save_edits = st.form_submit_button(
                 "Save human edits",
@@ -1172,10 +1258,23 @@ def render_listing_studio(product):
             )
         if save_edits:
             try:
+                structured_points = [
+                    item for _, remove, item in sorted(
+                        point_edits, key=lambda record: (record[0], record[2].get("point_id", ""))
+                    ) if not remove
+                ]
+                if new_point_text.strip():
+                    structured_points.append({
+                        "generated_text": new_point_text,
+                        "source_fact_ids": new_point_facts,
+                        "transformation_type": "human_edit",
+                        "validation_status": "pending",
+                        "prohibited_extensions": [],
+                    })
                 save_listing_edits(
                     product,
                     edited_title,
-                    edited_points.splitlines(),
+                    structured_points,
                     "1688",
                 )
             except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -1187,7 +1286,16 @@ def render_listing_studio(product):
         st.write("**Image assets:**", [item.get("path") for item in draft.get("image_assets", [])])
         for index, item in enumerate(draft.get("selling_points", []), start=1):
             with st.expander(f"Selling point {index}: {item.get('generated_text', '')}"):
+                st.write("**Point ID:**", item.get("point_id", "-"))
                 st.write("**Source facts:**", item.get("source_fact_ids", []))
+                st.write(
+                    "**Supporting values:**",
+                    [
+                        editable_facts[fact_id].get("value")
+                        for fact_id in item.get("source_fact_ids", [])
+                        if fact_id in editable_facts
+                    ],
+                )
                 st.write("**Transformation:**", item.get("transformation_type", "-"))
                 st.write("**Validation:**", item.get("validation_status", "pending"))
         with st.expander("View Listing Draft JSON"):
