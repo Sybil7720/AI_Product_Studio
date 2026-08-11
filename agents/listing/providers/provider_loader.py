@@ -17,6 +17,10 @@ def load_rewrite_provider(provider_name=None, scenario="success"):
             scenario=scenario,
             model=os.getenv("LISTING_REWRITE_MODEL", "mock-rewrite-v1") or "mock-rewrite-v1",
         )
+    if selected == "openai":
+        from .openai_rewrite import OpenAIRewriteProvider
+
+        return OpenAIRewriteProvider()
     raise ValueError(
-        f"Unsupported Listing Rewrite Provider: {selected}. V2.1C-3A supports mock only."
+        f"Unsupported Listing Rewrite Provider: {selected}"
     )
