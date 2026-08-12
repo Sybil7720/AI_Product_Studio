@@ -70,6 +70,13 @@ from agents.reference_search_agent import search_references
 from agents.reference_visual_agent import analyze_reference_visuals
 from agents.registry_loader import load_agents
 from agents.task_manager import create_task, finish_task
+from agents.video_execution_agent import (
+    execute_video_task,
+    list_eligible_tasks,
+    load_video_outputs,
+    rate_video,
+)
+from agents.video_execution_provider import provider_availability
 
 
 st.set_page_config(
@@ -2455,6 +2462,99 @@ def _design_generate_step(product, records):
     show_advanced_json("Advanced Design Brief JSON", brief)
 
 
+def show_optional_video(product):
+    st.divider()
+    st.subheader("OPTIONAL VIDEO")
+    st.caption(
+        "Explicit, independent video execution. It is not part of Full Production, "
+        "Delivery, Export, or Listing."
+    )
+    base = PRODUCT_ROOT / product
+    strategy = load_text(base / "output" / "video" / "video_strategy.md", "")
+    tasks = list_eligible_tasks(product)
+    status = "insufficient_evidence" if "VIDEO PLAN STATUS: insufficient_evidence" in strategy else (
+        "ready_for_manual_review" if tasks else "not_built"
+    )
+    st.write("**Video Plan status:**", status)
+    if not tasks:
+        st.info("No eligible evidence-backed video task is available. Run Full planning or add product evidence first.")
+    else:
+        task_by_id = {item["task_id"]: item for item in tasks}
+        task_id = st.selectbox(
+            "Video task", list(task_by_id),
+            format_func=lambda value: f"{task_by_id[value].get('type', 'video')} — {value}",
+            key=f"optional_video_task_{product}",
+        )
+        provider_label = st.selectbox(
+            "Video provider", ["Mock", "Replicate — real gate pending"],
+            key=f"optional_video_provider_{product}",
+        )
+        provider = "replicate" if provider_label.startswith("Replicate") else "mock"
+        availability = provider_availability(provider, check_runtime=False)
+        model = availability.get("model") or (
+            "Configure VIDEO_GENERATION_MODEL" if provider == "replicate" else "mock-video-v1"
+        )
+        render_request_preview(
+            provider, model, f"Generate optional video task: {task_id}", 1,
+            0 if provider == "mock" else 1, image_requests=0,
+            retry_policy="0 retries", auto_apply=False, auto_approve=False,
+        )
+        st.caption("Expected outputs: 1 video + 1 metadata sidecar")
+        st.caption("Maximum download requests: 0 for Mock; 1 for Replicate")
+        if provider == "replicate":
+            st.warning(
+                "External paid provider may incur charges. Real execution is unavailable: "
+                "the installed SDK does not expose a proven bounded generation timeout."
+            )
+        confirm = st.checkbox(
+            "I confirm this explicit 1-video request",
+            key=f"optional_video_confirm_{product}_{task_id}_{provider}",
+        )
+        if st.button(
+            "Generate optional video", type="primary", width="stretch",
+            disabled=not confirm or provider == "replicate",
+            key=f"optional_video_generate_{product}_{task_id}_{provider}",
+        ):
+            try:
+                result = execute_video_task(product, task_id, provider_name=provider)
+            except Exception as exc:
+                ui_error("Optional video generation failed", exc)
+            else:
+                if result.get("status") == "success":
+                    st.success("Mock workflow output created." if result.get("output_kind") == "mock" else "Video generated.")
+                else:
+                    st.error(result.get("error") or "Optional video generation failed.")
+                st.rerun()
+
+    outputs = load_video_outputs(product)
+    if outputs:
+        st.markdown("**Generated outputs**")
+    for item in outputs:
+        with st.container(border=True):
+            kind = item.get("output_kind", "unknown")
+            st.badge("MOCK OUTPUT" if kind == "mock" else "REAL OUTPUT")
+            with st.container(horizontal=True):
+                st.metric("Type", item.get("video_type", "video"), border=True)
+                st.metric("Version", item.get("version", "-"), border=True)
+                st.metric("Provider", item.get("provider", "-"), border=True)
+                st.metric("Quality", item.get("quality_status", "not_evaluated"), border=True)
+            output = item.get("output")
+            if kind == "real" and output and (REPOSITORY_ROOT / output).is_file():
+                st.video(REPOSITORY_ROOT / output)
+            elif kind == "mock":
+                st.caption("Placeholder output for workflow testing; visual quality was not evaluated.")
+            st.write("**User rating:**", item.get("user_rating") or "Not rated")
+            left, right = st.columns(2)
+            metadata_name = f"{item.get('video_type')}_{item.get('version')}.json"
+            if left.button("👍 Keep", key=f"keep_video_{product}_{metadata_name}"):
+                rate_video(product, metadata_name, "keep")
+                st.rerun()
+            if right.button("👎 Reject", key=f"reject_video_{product}_{metadata_name}"):
+                rate_video(product, metadata_name, "reject")
+                st.rerun()
+            show_advanced_json("Advanced Video Metadata JSON", item)
+
+
 def render_design_studio(design_product):
     st.title("🎨 Design Studio")
     st.caption("Template → Plan → Generate → Review → Finalize")
@@ -2482,6 +2582,7 @@ def render_design_studio(design_product):
             show_design_feedback()
     else:
         show_final_image_set(design_product, allow_selection=True)
+    show_optional_video(design_product)
 
 
 def show_reference_cards(references):
