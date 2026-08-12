@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 
+from ..error_utils import safe_stored_error, sanitize_text
 from ..paths import load_project_dotenv
 
 load_project_dotenv()
@@ -20,12 +21,13 @@ def _product_slug(image_path):
 
 
 def _failed(error):
+    message = sanitize_text(error) if isinstance(error, str) else safe_stored_error(error, provider="cloudinary")
     return {
         "url": "",
         "provider": "cloudinary",
         "expires_at": "",
         "status": "failed",
-        "error": str(error),
+        "error": message,
     }
 
 

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from agents.error_utils import safe_error_message, sanitize_text
 from agents.design_template_agent import learn_template, load_template_records
 from agents.design_generation_plan_agent import build_design_foundation
 from agents.design_image_execution_agent import (
@@ -89,6 +90,11 @@ UI_STATUS_COLORS = {
     "Blocked": "yellow",
     "Failed": "red",
 }
+
+
+def ui_error(prefix, error):
+    """Render a sanitized error; Developer Mode adds redacted technical detail."""
+    st.error(f"{prefix}: {safe_error_message(error, developer=developer_mode())}")
 
 
 def load_json(path):
@@ -230,7 +236,7 @@ def start_pipeline_task(product, mode):
             start_new_session=True,
         )
     except Exception as exc:
-        finish_task(task_id, success=False, error=str(exc))
+        finish_task(task_id, success=False, error=safe_error_message(exc))
         return task_id, False, f"Could not start pipeline: {exc}"
     return task_id, True, None
 
@@ -970,7 +976,7 @@ def _show_generated_candidate(
         if metadata.get("status") == "success" and output.is_file():
             st.image(output, width="stretch")
         elif metadata.get("status") == "failed":
-            st.error(metadata.get("generation_error") or metadata.get("error") or "Image generation failed.")
+            st.error(sanitize_text(metadata.get("generation_error") or metadata.get("error") or "Image generation failed."))
         fidelity_path = generated_dir / f"{output.stem}_fidelity.json" if output.name else None
         content_path = generated_dir / f"{output.stem}_content.json" if output.name else None
         fidelity = load_json(fidelity_path) if fidelity_path else {}
@@ -1107,7 +1113,7 @@ def _show_generated_candidate(
                         build_shortlist(product)
                         st.rerun()
                     except Exception as exc:
-                        st.error(f"Could not save Keep feedback: {exc}")
+                        ui_error("Could not save Keep feedback", exc)
             with st.expander("👎 Reject feedback"):
                 with st.form(f"reject_feedback_{product}_{metadata_path.name}"):
                     quality_reasons = st.multiselect("Quality reasons", sorted(QUALITY_REASONS), key=f"quality_reasons_{product}_{metadata_path.name}")
@@ -1120,7 +1126,7 @@ def _show_generated_candidate(
                         build_shortlist(product)
                         st.rerun()
                     except Exception as exc:
-                        st.error(f"Could not save Reject feedback: {exc}")
+                        ui_error("Could not save Reject feedback", exc)
 
 
 def show_generated_design_images(product):
@@ -1213,7 +1219,7 @@ def show_final_image_set(product, allow_selection=True):
     try:
         state = get_delivery_state(product)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        st.error(f"Final Image Set is unavailable: {exc}")
+        ui_error("Final Image Set is unavailable", exc)
         return
     completeness = state.get("completeness", {})
     with st.container(horizontal=True):
@@ -1261,7 +1267,7 @@ def show_final_image_set(product, allow_selection=True):
         try:
             acknowledge_current_plan(product)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
-            st.error(f"Could not acknowledge the Plan: {exc}")
+            ui_error("Could not acknowledge the Plan", exc)
         else:
             st.success("Current Plan acknowledged. Final selections were not changed.")
             st.rerun()
@@ -1304,7 +1310,7 @@ def show_final_image_set(product, allow_selection=True):
                         try:
                             remove_final_selection(product, image_type)
                         except (OSError, ValueError, json.JSONDecodeError) as exc:
-                            st.error(f"Could not remove selection: {exc}")
+                            ui_error("Could not remove selection", exc)
                         else:
                             st.rerun()
             if not allow_selection:
@@ -1312,7 +1318,7 @@ def show_final_image_set(product, allow_selection=True):
             try:
                 eligible = get_eligible_candidates(product, image_type)
             except (OSError, ValueError, json.JSONDecodeError) as exc:
-                st.error(f"Could not load eligible alternatives: {exc}")
+                ui_error("Could not load eligible alternatives", exc)
                 continue
             if not eligible:
                 st.warning("No candidate currently satisfies both Guards and user-rating rules.")
@@ -1349,7 +1355,7 @@ def show_final_image_set(product, allow_selection=True):
                 try:
                     select_final_image(product, chosen)
                 except (OSError, ValueError, json.JSONDecodeError) as exc:
-                    st.error(f"Could not save Final Selection: {exc}")
+                    ui_error("Could not save Final Selection", exc)
                 else:
                     st.rerun()
 
@@ -1367,7 +1373,7 @@ def show_export_center(product):
         package_manifest = load_package_manifest(product, "1688")
         package_metadata = load_package_metadata(product, "1688")
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        st.error(f"Export Center is unavailable: {exc}")
+        ui_error("Export Center is unavailable", exc)
         return
     delivery_ready = (
         delivery.get("status") == "ready"
@@ -1412,7 +1418,7 @@ def show_export_center(product):
             export_manifest = build_export(product, "1688")
             package_result = build_package_manifest(product, "1688")
         except (OSError, ValueError, json.JSONDecodeError) as exc:
-            st.error(f"1688 Export Package failed: {exc}")
+            ui_error("1688 Export Package failed", exc)
         else:
             if package_result.get("status") == "ready":
                 st.success("1688 Export Package is ready.")
@@ -1488,7 +1494,7 @@ def show_export_center(product):
         try:
             metadata_result = build_package_metadata(product, "1688")
         except (OSError, ValueError, json.JSONDecodeError) as exc:
-            st.error(f"Package Metadata failed: {exc}")
+            ui_error("Package Metadata failed", exc)
         else:
             if metadata_result.get("status") == "failed":
                 st.error("Package Metadata validation failed. Package and upstream assets were unchanged.")
@@ -1611,7 +1617,7 @@ def render_listing_studio(product):
             try:
                 build_fact_envelope(product)
             except (OSError, ValueError, json.JSONDecodeError) as exc:
-                st.error(f"Fact Envelope failed: {exc}")
+                ui_error("Fact Envelope failed", exc)
             else:
                 st.rerun()
     elif not draft:
@@ -1630,7 +1636,7 @@ def render_listing_studio(product):
                     overwrite_manual=overwrite_manual,
                 )
             except (OSError, ValueError, json.JSONDecodeError) as exc:
-                st.error(f"Listing Draft failed: {exc}")
+                ui_error("Listing Draft failed", exc)
             else:
                 st.rerun()
     elif not validation or validation.get("status") not in {"pass", "failed"}:
@@ -1645,7 +1651,7 @@ def render_listing_studio(product):
             try:
                 validate_listing_draft(product, "1688")
             except (OSError, ValueError, json.JSONDecodeError) as exc:
-                st.error(f"Listing validation failed: {exc}")
+                ui_error("Listing validation failed", exc)
             else:
                 st.rerun()
     else:
@@ -1781,7 +1787,7 @@ def render_listing_studio(product):
                     "1688",
                 )
             except (OSError, ValueError, json.JSONDecodeError) as exc:
-                st.error(f"Could not save Listing edits: {exc}")
+                ui_error("Could not save Listing edits", exc)
             else:
                 st.rerun()
         st.write("**Material:**", draft.get("material", {}).get("value") or "-")
@@ -1849,7 +1855,7 @@ def render_listing_studio(product):
                 product, "1688", provider_name="mock", scenario=mock_scenario
             )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
-            st.error(f"Listing Rewrite failed: {exc}")
+            ui_error("Listing Rewrite failed", exc)
         else:
             if result.get("status") == "failed":
                 st.error(f"Listing Rewrite failed: {result.get('error', 'unknown error')}")
@@ -1899,7 +1905,7 @@ def render_listing_studio(product):
             try:
                 apply_listing_rewrite(product, "1688")
             except (OSError, ValueError, json.JSONDecodeError) as exc:
-                st.error(f"Could not apply Listing Rewrite: {exc}")
+                ui_error("Could not apply Listing Rewrite", exc)
             else:
                 st.success("AI Rewrite applied. Revalidate the canonical Draft before approval.")
                 st.rerun()
@@ -1940,7 +1946,7 @@ def render_listing_studio(product):
             try:
                 approve_listing(product, "1688", approval_note)
             except (OSError, ValueError, json.JSONDecodeError) as exc:
-                st.error(f"Approval failed: {exc}")
+                ui_error("Approval failed", exc)
             else:
                 st.rerun()
         if st.button(
@@ -1952,7 +1958,7 @@ def render_listing_studio(product):
             try:
                 reject_listing(product, "1688", approval_note)
             except (OSError, ValueError, json.JSONDecodeError) as exc:
-                st.error(f"Rejection failed: {exc}")
+                ui_error("Rejection failed", exc)
             else:
                 st.rerun()
     show_advanced_json("Advanced Listing Validation JSON", validation)
@@ -2075,7 +2081,7 @@ def _render_design_studio_legacy(design_product):
                 if successes:
                     st.success(f"Learned {successes} template(s).")
                 for failure in failures:
-                    st.error(failure)
+                    st.error(sanitize_text(failure))
 
     records = load_template_records()
     valid_records = [record for record in records if record.get("profile")]
@@ -2150,7 +2156,7 @@ def _render_design_studio_legacy(design_product):
             try:
                 build_design_foundation(design_product, template_id, design_mode)
             except Exception as exc:
-                st.error(f"Design foundation failed: {exc}")
+                ui_error("Design foundation failed", exc)
             else:
                 st.success("Design Brief and Generation Plan are ready.")
                 st.rerun()
@@ -2346,7 +2352,7 @@ def _design_template_step(records):
                         failures.append(f"{file.name}: {exc}")
                 if failures:
                     for failure in failures:
-                        st.error(failure)
+                        st.error(sanitize_text(failure))
                 if len(failures) < len(files):
                     st.success(f"Learned {len(files) - len(failures)} template(s).")
                     st.rerun()
@@ -2383,7 +2389,7 @@ def _design_plan_step(product, records):
         try:
             build_design_foundation(product, template_id, mode)
         except Exception as exc:
-            st.error(f"Design foundation failed: {exc}")
+            ui_error("Design foundation failed", exc)
         else:
             st.success("Design Brief and Generation Plan are ready.")
             st.rerun()
@@ -2582,7 +2588,7 @@ def render_references_workspace(product):
                 with st.spinner("Uploading the product image and searching references…"):
                     search_references(product)
             except Exception as exc:
-                st.error(f"Reference Library failed: {exc}")
+                ui_error("Reference Library failed", exc)
             else:
                 st.success("Reference Library is ready.")
 
@@ -2652,7 +2658,7 @@ def render_references_workspace(product):
             with st.spinner("Selecting high-value visual references…"):
                 select_reference_intelligence(product)
         except Exception as exc:
-            st.error(f"Reference Intelligence failed: {exc}")
+            ui_error("Reference Intelligence failed", exc)
         else:
             st.success("Reference Intelligence is ready.")
         st.rerun()
@@ -2670,7 +2676,7 @@ def render_references_workspace(product):
         elif status_value == "completed_with_errors":
             st.warning("Reference Intelligence completed with isolated image errors.")
         elif status_value == "failed":
-            st.error(intelligence_status.get("error") or "Reference Intelligence failed.")
+            st.error(sanitize_text(intelligence_status.get("error") or "Reference Intelligence failed."))
 
     st.subheader("Search queries")
     query_groups = queries_data.get("queries", {})

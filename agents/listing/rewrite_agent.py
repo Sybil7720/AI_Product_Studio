@@ -7,6 +7,7 @@ from datetime import datetime
 
 from agents.export.export_agent import json_fingerprint
 from agents.export.package_metadata_builder import load_package_metadata
+from agents.error_utils import safe_stored_error
 
 from .copy_quality import build_title_fragments, load_copy_policy
 from .draft_agent import draft_fingerprint, load_listing_draft
@@ -297,7 +298,7 @@ def generate_listing_rewrite(
             "provider": str(provider_label),
             "model": str(model_label),
             "application_requests": 1,
-            "error": str(exc),
+            "error": safe_stored_error(exc, provider=str(provider_label)),
             "usage": {},
             "request_id": "",
             "latency_ms": None,

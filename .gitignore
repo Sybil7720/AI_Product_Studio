@@ -41,14 +41,36 @@ build/
 release/
 
 # Runtime state and task records
-runtime/*.json
-tasks/running/
-tasks/completed/
-tasks/failed/
+runtime/
+logs/
+tasks/**/*.json
+tasks/**/*.tmp
 
 # Product directories are created and populated at runtime.
 # Existing tracked sample products remain tracked.
 products/*/
+
+# Product-level runtime artifacts (document intent for tracked sample products).
+# Ignore rules do not untrack historical sample artifacts already in Git.
+products/*/design/generated/
+products/*/design/generation_status.json
+products/*/design/shortlist.json
+products/*/design/final_selection.json
+products/*/design/delivery_manifest.json
+products/*/design/*_fidelity.json
+products/*/design/*_content.json
+products/*/delivery/
+products/*/exports/
+products/*/listing/
+products/*/references/images/
+products/*/references/*_status.json
+
+# User-learned Design Templates are local runtime data. Keep the scaffold.
+designs/templates/template_*/
+!designs/templates/.gitkeep
+
+# Design feedback/preferences are tracked empty scaffolds today. Their runtime
+# separation requires a future path migration; see the B-4 migration inventory.
 
 # =========================
 # Logs
@@ -60,32 +82,16 @@ products/*/
 # =========================
 *.tmp
 *.bak
+*.backup
+*.orig
+*.swp
+*~
 
-# macOS
-.DS_Store
-
-# Python
-__pycache__/
-*.pyc
-
-# Cursor
-.cursor/
-
-# VS Code
-.vscode/
-
-# Environment
-.env
-
-# Output
-output/
-
-# Logs
+# Logs / shell history
 *.log.history/
-
-# Cursor history
 .history/
 
+# Cursor history
 # Pipeline backups
 agents/*backup*.py
 agents/pipeline_before*.py

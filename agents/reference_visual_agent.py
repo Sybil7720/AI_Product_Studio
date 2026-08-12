@@ -6,6 +6,7 @@ from pathlib import Path
 from .product_context import get_product, set_product
 from .reference_image_agent import SCHEMA_VERSION, _load_json, _reference_dir, _write_json
 from .vision_provider.gemini_vision import analyze_with_prompt
+from .error_utils import safe_stored_error
 
 from .paths import load_project_dotenv
 
@@ -179,7 +180,7 @@ def analyze_reference_visuals(product, limit=MAX_GEMINI_ANALYSES, analyzer=None)
             raw = analyze(Path(item["local_image"]), VISUAL_ANALYSIS_PROMPT)
             analyses.append(normalize_visual_analysis(raw, reference_id))
         except Exception as exc:
-            failures.append({"reference_id": reference_id, "error": str(exc)})
+            failures.append({"reference_id": reference_id, "error": safe_stored_error(exc, provider="gemini")})
 
     data = {
         "schema_version": SCHEMA_VERSION,

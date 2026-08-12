@@ -15,6 +15,7 @@ from .design_image_provider.provider_loader import get_provider
 from .design_fidelity_agent import validate_fidelity
 from .design_content_guard_agent import validate_content
 from .design_shortlist_agent import build_shortlist
+from .error_utils import safe_stored_error
 from .product_context import get_product, set_product
 from .paths import DESIGN_ROOT
 
@@ -292,9 +293,9 @@ def execute_task(
         metadata.update(
             {
                 "status": "failed",
-                "error": str(exc),
+                "error": safe_stored_error(exc, provider=resolved_provider_name),
                 "generation_status": "failed",
-                "generation_error": str(exc),
+                "generation_error": safe_stored_error(exc, provider=resolved_provider_name),
                 "output_image": "",
                 "retry_count": attempts,
             }
@@ -303,7 +304,7 @@ def execute_task(
         _update_status(
             product_root, product, task["task_id"], "failed",
             started_at=started_at, ended_at=datetime.now().isoformat(),
-            output="", error=str(exc),
+            output="", error=safe_stored_error(exc, provider=resolved_provider_name),
         )
     return metadata
 
@@ -354,7 +355,7 @@ def _guard_candidate(product, metadata, fidelity_validator, content_validator):
         except Exception as exc:
             metadata = _load_json(metadata_path)
             metadata[status_key] = "validation_failed"
-            metadata[f"{name}_error"] = str(exc)
+            metadata[f"{name}_error"] = safe_stored_error(exc, provider="gemini")
             _write_json(metadata_path, metadata)
     return _load_json(metadata_path)
 
@@ -463,7 +464,7 @@ def execute_selected_tasks(
         batch["shortlist_error"] = ""
     except Exception as exc:
         batch["shortlist_status"] = "failed"
-        batch["shortlist_error"] = str(exc)
+        batch["shortlist_error"] = safe_stored_error(exc)
     _batch_status(product_root, product, batch_id, batch)
     return results
 

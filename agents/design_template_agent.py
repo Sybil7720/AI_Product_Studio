@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .paths import DESIGN_ROOT
 from .vision_provider.gemini_vision import analyze_with_prompt
+from .error_utils import safe_stored_error
 
 
 SCHEMA_VERSION = "2.0"
@@ -283,7 +284,7 @@ def learn_template(image_bytes, filename, template_name=None, analyzer=None):
                     "template_id": template_id,
                     "source_image": str(source_path),
                     "status": "failed",
-                    "error": str(exc),
+                    "error": safe_stored_error(exc, provider="gemini"),
                     "updated_at": datetime.now().isoformat(),
                 },
                 ensure_ascii=False,

@@ -3,6 +3,7 @@ import os
 
 import requests
 
+from ..error_utils import safe_stored_error
 from ..paths import load_project_dotenv
 
 load_project_dotenv()
@@ -41,7 +42,7 @@ def _request(params):
     except ValueError as exc:
         raise RuntimeError("SerpAPI returned invalid JSON") from exc
     if payload.get("error"):
-        raise RuntimeError(f"SerpAPI error: {payload['error']}")
+        raise RuntimeError(safe_stored_error(RuntimeError(payload["error"]), provider="serpapi"))
     return payload
 
 

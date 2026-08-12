@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 
+from .error_utils import safe_stored_error
 from .paths import PRODUCT_ROOT, load_project_dotenv
 from .product_context import get_product, set_product
 from .reference_provider.provider_loader import get_provider
@@ -222,7 +223,7 @@ def _search_serpapi(product, query_plan):
         upload = get_hosting_provider()(image_path)
         hosting.update(status=upload.get("status", "failed"), requests=1, error=upload.get("error", ""), url=upload.get("url", ""))
     except Exception as exc:
-        hosting.update(status="failed", requests=0, error=str(exc))
+        hosting.update(status="failed", requests=0, error=safe_stored_error(exc, provider="cloudinary"))
     if hosting["status"] != "success":
         errors.append(f"hosting: {hosting['error'] or 'upload failed'}")
         lens["error"] = "Skipped because image hosting failed"
@@ -249,7 +250,7 @@ def _search_serpapi(product, query_plan):
                 lens_counts[search_type] = len(items)
             except Exception as exc:
                 lens_counts[search_type] = 0
-                lens_errors.append(f"{search_type}: {exc}")
+                lens_errors.append(f"{search_type}: {safe_stored_error(exc, provider='serpapi')}")
         lens["counts"] = lens_counts
         lens["error"] = "; ".join(lens_errors)
         lens["status"] = "success" if not lens_errors else ("partial" if lens["requests"] > len(lens_errors) else "failed")
@@ -268,7 +269,7 @@ def _search_serpapi(product, query_plan):
             references.extend(items)
             shopping_results.append({"query": query, "results": len(items)})
         except Exception as exc:
-            shopping_errors.append(f"{query}: {exc}")
+            shopping_errors.append(f"{query}: {safe_stored_error(exc, provider='serpapi')}")
             shopping_results.append({"query": query, "results": 0})
     shopping["queries"] = shopping_results
     shopping["error"] = "; ".join(shopping_errors)
