@@ -2,6 +2,8 @@ import os
 import json
 from pathlib import Path
 
+from ..paths import load_project_dotenv
+
 
 def _load_gemini_sdk():
     try:
@@ -35,6 +37,7 @@ def clean_json(text):
 
 def analyze_with_prompt(image_path, prompt):
 
+    load_project_dotenv()
     genai, types = _load_gemini_sdk()
 
     api_key = os.getenv(

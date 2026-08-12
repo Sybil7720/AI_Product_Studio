@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 from .utils import save_output
 
@@ -20,7 +21,7 @@ def main():
 
 
     image_path = (
-        Path("products")
+        PRODUCT_ROOT
         / product_name
         / "images"
     )

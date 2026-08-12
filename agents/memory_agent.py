@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
+
 from .product_context import get_product, set_product
 from .utils import load_product_file
 
@@ -92,7 +94,7 @@ def save_memory(memory):
 
 
     output = (
-        Path("products")
+        PRODUCT_ROOT
         / product
         / "brain"
         / "product_memory.json"

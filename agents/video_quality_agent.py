@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
@@ -9,7 +11,7 @@ def check_video_quality(product):
 
     video_dir = (
 
-        Path("products")
+        PRODUCT_ROOT
 
         /
 
@@ -105,7 +107,7 @@ def check_video_quality(product):
 
     output = (
 
-        Path("products")
+        PRODUCT_ROOT
 
         /
 

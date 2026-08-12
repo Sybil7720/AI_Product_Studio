@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
 
 from .product_context import get_product, set_product
 from .search_provider.provider_loader import get_provider
@@ -12,7 +13,7 @@ def load_search_plan(product):
 
     path = (
 
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /
@@ -106,7 +107,7 @@ def main():
 
     output_dir = (
 
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /

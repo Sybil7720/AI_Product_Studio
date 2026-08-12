@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
@@ -52,7 +54,7 @@ def analyze_images(product):
 
     image_folder = (
 
-        Path("products")
+        PRODUCT_ROOT
 
         /
 
@@ -140,7 +142,7 @@ def main():
 
     output = (
 
-        Path("products")
+        PRODUCT_ROOT
 
         /
 

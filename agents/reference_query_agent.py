@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
@@ -21,7 +22,7 @@ def _unique(values):
 
 
 def load_product_profile(product):
-    path = Path("products") / product / "vision" / "product_profile.json"
+    path = PRODUCT_ROOT / product / "vision" / "product_profile.json"
     if not path.exists():
         raise FileNotFoundError(f"Missing product profile: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
@@ -96,7 +97,7 @@ def build_queries(profile):
 def generate_queries(product):
     profile = load_product_profile(product)
     data = build_queries(profile)
-    output_dir = Path("products") / product / "references"
+    output_dir = PRODUCT_ROOT / product / "references"
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "images").mkdir(parents=True, exist_ok=True)
     output = output_dir / "search_queries.json"
@@ -107,7 +108,7 @@ def generate_queries(product):
 def main():
     product = get_product()
     generate_queries(product)
-    print(Path("products") / product / "references" / "search_queries.json")
+    print(PRODUCT_ROOT / product / "references" / "search_queries.json")
 
 
 if __name__ == "__main__":

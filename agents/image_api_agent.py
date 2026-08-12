@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 from .image_provider.provider_loader import get_provider
@@ -9,7 +11,7 @@ from .image_provider.provider_loader import get_provider
 def load_tasks(product):
 
     path = (
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /
@@ -43,7 +45,7 @@ def generate_images(product):
 
 
     output = (
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /
@@ -105,7 +107,7 @@ def generate_images(product):
           status = "failed"
 
     status_file = (
-         Path("products")
+         PRODUCT_ROOT
          /
          product
          /

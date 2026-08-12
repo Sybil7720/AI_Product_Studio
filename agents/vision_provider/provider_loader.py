@@ -1,7 +1,7 @@
 import os
-from dotenv import load_dotenv
+from ..paths import load_project_dotenv
 
-load_dotenv()
+load_project_dotenv()
 
 def get_provider():
 

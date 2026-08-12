@@ -2,10 +2,10 @@ import hashlib
 import os
 
 import requests
-from dotenv import load_dotenv
 
+from ..paths import load_project_dotenv
 
-load_dotenv()
+load_project_dotenv()
 
 
 LENS_TYPES = ("exact_matches", "visual_matches", "products")

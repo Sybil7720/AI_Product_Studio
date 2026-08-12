@@ -5,13 +5,13 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from dotenv import load_dotenv
 
+from .paths import PRODUCT_ROOT, load_project_dotenv
 from .product_context import get_product, set_product
 from .reference_provider.provider_loader import get_provider
 
 
-load_dotenv()
+load_project_dotenv()
 
 SCHEMA_VERSION = "2.0"
 PLATFORMS = {
@@ -33,7 +33,7 @@ TRACKING_QUERY_KEYS = {
 
 
 def load_queries(product):
-    path = Path("products") / product / "references" / "search_queries.json"
+    path = PRODUCT_ROOT / product / "references" / "search_queries.json"
     if not path.exists():
         raise FileNotFoundError(f"Missing reference queries: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
@@ -44,7 +44,7 @@ def _empty_stage(requests=0):
 
 
 def save_provider_status(product, provider, status, error="", **details):
-    output_dir = Path("products") / product / "references"
+    output_dir = PRODUCT_ROOT / product / "references"
     output_dir.mkdir(parents=True, exist_ok=True)
     data = {
         "provider": provider,
@@ -120,7 +120,7 @@ def _deduplicate(references):
 def _write_and_rank(product, provider_name, references):
     from .reference_ranker_agent import rank_references
 
-    output_dir = Path("products") / product / "references"
+    output_dir = PRODUCT_ROOT / product / "references"
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "images").mkdir(parents=True, exist_ok=True)
     references_path = output_dir / "references.json"
@@ -175,7 +175,7 @@ def _search_mock(product, query_plan):
 
 
 def _source_image(product):
-    product_root = (Path("products") / product).resolve()
+    product_root = (PRODUCT_ROOT / product).resolve()
     profile_path = product_root / "vision" / "product_profile.json"
     if not profile_path.exists():
         raise FileNotFoundError(f"Missing product profile: {profile_path}")
@@ -319,7 +319,7 @@ def search_references(product):
 def main():
     product = get_product()
     search_references(product)
-    print(Path("products") / product / "references" / "references.json")
+    print(PRODUCT_ROOT / product / "references" / "references.json")
 
 
 if __name__ == "__main__":

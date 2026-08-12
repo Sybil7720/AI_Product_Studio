@@ -4,11 +4,11 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+from .paths import DESIGN_ROOT
 from .vision_provider.gemini_vision import analyze_with_prompt
 
 
 SCHEMA_VERSION = "2.0"
-DESIGN_ROOT = Path("designs")
 TEMPLATE_ROOT = DESIGN_ROOT / "templates"
 MEMORY_ROOT = DESIGN_ROOT / "memory"
 OUTPUT_ROOT = DESIGN_ROOT / "outputs"

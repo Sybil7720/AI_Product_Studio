@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
@@ -8,7 +10,7 @@ def create_video_tasks(product):
 
 
     source = (
-        Path("products")
+        PRODUCT_ROOT
         / product
         / "output"
         / "video"
@@ -33,9 +35,7 @@ def create_video_tasks(product):
 
 
 
-    output = Path(
-        "products"
-    ) / product / "generated"
+    output = PRODUCT_ROOT / product / "generated"
 
 
 

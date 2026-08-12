@@ -1,10 +1,9 @@
 import datetime
 from pathlib import Path
 
+from .paths import LOG_ROOT
 
-LOG_PATH = Path(
-    "logs/pipeline.log"
-)
+LOG_PATH = LOG_ROOT / "pipeline.log"
 
 
 def write_log(message):

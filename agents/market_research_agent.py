@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
 
 from .product_context import get_product
 from .utils import save_output
@@ -9,9 +10,7 @@ from .utils import save_output
 
 def load_results(product):
 
-    path = Path(
-        f"products/{product}/competitor/search_results.json"
-    )
+    path = PRODUCT_ROOT / product / "competitor" / "search_results.json"
 
 
     if not path.exists():
@@ -217,7 +216,7 @@ def main():
 
     output_dir = (
 
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /

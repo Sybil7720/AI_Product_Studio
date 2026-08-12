@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
@@ -8,7 +9,7 @@ from .product_context import get_product, set_product
 def load_product_profile(product):
 
     file = (
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /
@@ -205,7 +206,7 @@ def save_plan(
 
     output_dir = (
 
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /

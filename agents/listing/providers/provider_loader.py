@@ -2,7 +2,8 @@
 
 import os
 
-from dotenv import load_dotenv
+
+from ...paths import load_project_dotenv
 
 from .mock_rewrite import MockRewriteProvider
 
@@ -12,7 +13,7 @@ class ProviderUnavailableError(RuntimeError):
 
 
 def load_rewrite_provider(provider_name=None, scenario="success"):
-    load_dotenv()
+    load_project_dotenv()
     selected = str(
         provider_name or os.getenv("LISTING_REWRITE_PROVIDER", "mock")
     ).strip().casefold()

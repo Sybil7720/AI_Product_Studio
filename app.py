@@ -58,6 +58,9 @@ from agents.listing import (
     validate_listing_draft,
 )
 from agents.pipeline_modes import select_agents
+from agents.paths import (
+    DESIGN_ROOT, PRODUCT_ROOT, RELEASE_ROOT, REPOSITORY_ROOT, TASK_ROOT,
+)
 from agents.product_creator import create_product
 from agents.reference_query_agent import generate_queries
 from agents.reference_image_agent import download_reference_images
@@ -74,9 +77,7 @@ st.set_page_config(
     layout="wide",
 )
 
-PRODUCT_ROOT = Path("products")
-TASK_ROOT = Path("tasks")
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = REPOSITORY_ROOT
 RUNNING_STATUS = "running"
 FINISHED_STATUSES = {"completed", "completed_with_errors"}
 WORKSPACES = ["Home", "Product", "References", "Design", "Publish"]
@@ -490,7 +491,7 @@ def derive_product_lifecycle(product):
         approval = get_approval_state(product, "1688")
     except (OSError, ValueError, json.JSONDecodeError):
         approval = {"status": "pending", "stale": False, "draft_stale": False}
-    design_memory = load_json(Path("designs") / "memory" / "design_memory.json")
+    design_memory = load_json(DESIGN_ROOT / "memory" / "design_memory.json")
     indexed_templates = any(
         item.get("profile_path") and Path(item["profile_path"]).is_file()
         for item in design_memory.get("templates", [])
@@ -498,7 +499,7 @@ def derive_product_lifecycle(product):
     )
     local_template_profiles = any(
         path.is_file()
-        for path in (Path("designs") / "templates").glob(
+        for path in (DESIGN_ROOT / "templates").glob(
             "template_*/analysis/design_profile.json"
         )
     )
@@ -803,7 +804,7 @@ def show_production_results(base):
             for video in videos:
                 st.video(video)
 
-    release_path = Path("release") / f"{base.name}_AI_Package"
+    release_path = RELEASE_ROOT / f"{base.name}_AI_Package"
     package_exists = (base / "package").exists() and any((base / "package").rglob("*"))
     export_exists = release_path.exists() and any(release_path.rglob("*"))
     with st.container(horizontal=True):

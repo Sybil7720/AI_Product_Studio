@@ -1,10 +1,11 @@
 from pathlib import Path
 import yaml
 
+from .paths import PRODUCT_ROOT, REPOSITORY_ROOT, resolve_repository_path
+
 
 def get_project_root():
-
-    return Path(__file__).resolve().parent.parent
+    return REPOSITORY_ROOT
 
 
 
@@ -18,7 +19,7 @@ def load_spec(product_name=None):
 
 
     product_path = (
-        Path("products")
+        PRODUCT_ROOT
         / product_name
         / "spec.md"
     )
@@ -108,7 +109,8 @@ def save_output(
     content
 ):
 
-    file_path = Path(path)
+    stored_path = Path(path)
+    file_path = resolve_repository_path(stored_path)
 
 
     file_path.parent.mkdir(
@@ -126,7 +128,7 @@ def save_output(
         f.write(content)
 
 
-    return str(file_path)
+    return str(stored_path) if not stored_path.is_absolute() else str(file_path)
 
 
 
@@ -137,7 +139,7 @@ def load_product_file(relative_path):
     product = get_product()
 
     file_path = (
-        Path("products")
+        PRODUCT_ROOT
         / product
         / relative_path
     )

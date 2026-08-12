@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
+
 
 from .utils import (
     load_spec,
@@ -24,7 +26,7 @@ def load_product_profile(product):
 
     path = (
 
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /
@@ -64,7 +66,7 @@ def save_search_plan(product, data):
 
     output_dir = (
 
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /

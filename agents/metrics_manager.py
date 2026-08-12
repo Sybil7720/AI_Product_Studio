@@ -1,10 +1,9 @@
 import json
 from pathlib import Path
 
+from .paths import RUNTIME_ROOT
 
-METRICS_PATH = Path(
-    "runtime/metrics.json"
-)
+METRICS_PATH = RUNTIME_ROOT / "metrics.json"
 
 
 def update_agent_time(agent, duration):

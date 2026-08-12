@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
+from .paths import PRODUCT_ROOT
 from .vision_provider.gemini_vision import analyze_with_prompt
 
 
@@ -151,7 +152,7 @@ def _classify(result):
 
 
 def validate_fidelity(product, generated_image, analyzer=analyze_with_prompt):
-    product_root = (Path("products") / product).resolve()
+    product_root = (PRODUCT_ROOT / product).resolve()
     generated_root = (product_root / "design" / "generated").resolve()
     generated_path = Path(generated_image)
     if not generated_path.is_absolute():

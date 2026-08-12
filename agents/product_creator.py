@@ -3,11 +3,8 @@ import shutil
 import re
 import time
 
+from .paths import PRODUCT_ROOT
 
-
-PRODUCT_ROOT = Path(
-    "products"
-)
 
 
 

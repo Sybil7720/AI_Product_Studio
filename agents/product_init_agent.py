@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
@@ -14,7 +15,7 @@ def main():
 
 
     product_path = (
-        Path("products")
+        PRODUCT_ROOT
         / product_name
     )
 

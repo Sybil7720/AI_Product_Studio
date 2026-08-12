@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 import requests
 
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
@@ -25,7 +26,7 @@ CONTENT_TYPE_EXTENSIONS = {
 
 
 def _reference_dir(product):
-    products_root = Path("products").resolve()
+    products_root = PRODUCT_ROOT
     directory = (products_root / product / "references").resolve()
     try:
         directory.relative_to(products_root)

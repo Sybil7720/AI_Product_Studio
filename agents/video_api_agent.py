@@ -1,6 +1,8 @@
 import json
 
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 from .video_provider.provider_loader import (
@@ -14,7 +16,7 @@ def load_tasks(product):
 
     path = (
 
-        Path("products")
+        PRODUCT_ROOT
 
         /
 
@@ -55,7 +57,7 @@ def generate_videos(product):
 
     output = (
 
-        Path("products")
+        PRODUCT_ROOT
 
         /
 

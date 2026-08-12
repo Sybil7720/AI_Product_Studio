@@ -2,6 +2,7 @@ import json
 import math
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
@@ -10,7 +11,7 @@ MATCH_SCORES = {"same": 40.0, "similar": 30.0, "design": 20.0}
 
 
 def load_references(product):
-    path = Path("products") / product / "references" / "references.json"
+    path = PRODUCT_ROOT / product / "references" / "references.json"
     if not path.exists():
         raise FileNotFoundError(f"Missing references: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
@@ -62,7 +63,7 @@ def rank_references(product):
         "design": ordered([item for item in ranked if item.get("match_type") == "design"]),
         "premium": ordered(premium),
     }
-    output_dir = Path("products") / product / "references"
+    output_dir = PRODUCT_ROOT / product / "references"
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "images").mkdir(parents=True, exist_ok=True)
     (output_dir / "ranked.json").write_text(
@@ -75,7 +76,7 @@ def rank_references(product):
 def main():
     product = get_product()
     rank_references(product)
-    print(Path("products") / product / "references" / "ranked.json")
+    print(PRODUCT_ROOT / product / "references" / "ranked.json")
 
 
 if __name__ == "__main__":

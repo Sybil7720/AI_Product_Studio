@@ -1,4 +1,6 @@
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT, RELEASE_ROOT
 import shutil
 
 from .product_context import get_product, set_product
@@ -15,13 +17,13 @@ def main():
 
 
     source = (
-        Path("products")
+        PRODUCT_ROOT
         / product_name
     )
 
 
     release = (
-        Path("release")
+        RELEASE_ROOT
         / f"{product_name}_AI_Package"
     )
 

@@ -2,12 +2,12 @@ import os
 import base64
 
 from pathlib import Path
-from dotenv import load_dotenv
 
 from openai import OpenAI
 
+from ..paths import load_project_dotenv
 
-load_dotenv()
+load_project_dotenv()
 
 
 

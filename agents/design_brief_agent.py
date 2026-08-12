@@ -3,6 +3,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from .paths import DESIGN_ROOT, PRODUCT_ROOT
 from .product_context import get_product, set_product
 from .utils import parse_front_matter
 
@@ -32,7 +33,7 @@ MODE_POLICIES = {
         "reference_policy": "synthesize_multiple_references_and_never_copy_one_reference_literally",
     },
 }
-PREFERENCES_PATH = Path("designs/memory/design_preferences.json")
+PREFERENCES_PATH = DESIGN_ROOT / "memory" / "design_preferences.json"
 PREFERENCE_SOURCES = (
     ("preferred", "user_tags"),
     ("avoid", "user_tags"),
@@ -69,7 +70,7 @@ def _load_json(path):
 
 
 def _product_root(product):
-    products_root = Path("products").resolve()
+    products_root = PRODUCT_ROOT
     root = (products_root / product).resolve()
     try:
         root.relative_to(products_root)
@@ -79,7 +80,7 @@ def _product_root(product):
 
 
 def _template_profile(template_id):
-    template_root = Path("designs/templates").resolve()
+    template_root = DESIGN_ROOT / "templates"
     profile_path = (template_root / template_id / "analysis" / "design_profile.json").resolve()
     try:
         profile_path.relative_to(template_root)

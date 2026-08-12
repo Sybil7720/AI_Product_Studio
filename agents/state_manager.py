@@ -2,11 +2,9 @@ import json
 from pathlib import Path
 from datetime import datetime
 
+from .paths import RUNTIME_ROOT
 
-STATE_PATH = (
-    Path("runtime")
-    / "execution.json"
-)
+STATE_PATH = RUNTIME_ROOT / "execution.json"
 
 
 

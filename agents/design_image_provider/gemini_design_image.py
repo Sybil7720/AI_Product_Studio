@@ -2,10 +2,10 @@ import mimetypes
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
 
+from ..paths import load_project_dotenv
 
-load_dotenv()
+load_project_dotenv()
 
 SUPPORTED_OPERATIONS = {"edit", "generate"}
 SUPPORTED_IMAGE_SIZES = {"1K", "2K"}

@@ -2,14 +2,14 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from dotenv import load_dotenv
 
 from .product_context import get_product, set_product
 from .reference_image_agent import SCHEMA_VERSION, _load_json, _reference_dir, _write_json
 from .vision_provider.gemini_vision import analyze_with_prompt
 
+from .paths import load_project_dotenv
 
-load_dotenv()
+load_project_dotenv()
 
 MAX_GEMINI_ANALYSES = 15
 USEFUL_FOR = {

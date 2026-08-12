@@ -2,10 +2,11 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from .paths import TASK_ROOT
+
 
 SCHEMA_VERSION = "1.7"
 
-TASK_ROOT = Path("tasks")
 RUNNING = TASK_ROOT / "running"
 COMPLETED = TASK_ROOT / "completed"
 FAILED = TASK_ROOT / "failed"

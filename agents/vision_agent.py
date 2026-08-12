@@ -1,6 +1,7 @@
 from .product_context import get_product
 from .vision_provider.provider_loader import get_provider
 from pathlib import Path
+from .paths import PRODUCT_ROOT
 import json
 
 
@@ -17,7 +18,7 @@ def run():
 
 
     image_path = (
-        Path("products")
+        PRODUCT_ROOT
         / product
         / "generated"
         / "images"
@@ -31,7 +32,7 @@ def run():
 
 
     output_dir = (
-        Path("products")
+        PRODUCT_ROOT
         / product
         / "vision"
     )

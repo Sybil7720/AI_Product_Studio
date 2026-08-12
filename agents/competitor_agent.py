@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
 from .product_context import get_product
 from .utils import save_output
 
@@ -40,7 +41,7 @@ def main():
 
     result_file = (
 
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /

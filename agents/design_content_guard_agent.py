@@ -3,6 +3,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT
 from .vision_provider.gemini_vision import analyze_with_prompt
 
 
@@ -120,7 +121,7 @@ def _classify(raw):
 
 
 def validate_content(product, generated_image, analyzer=analyze_with_prompt):
-    product_root = (Path("products") / product).resolve()
+    product_root = (PRODUCT_ROOT / product).resolve()
     design_root = (product_root / "design").resolve()
     generated_root = (design_root / "generated").resolve()
     image_path = Path(generated_image)

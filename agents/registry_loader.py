@@ -3,6 +3,7 @@ import os
 
 from pathlib import Path
 
+from .paths import REGISTRY_ROOT
 
 
 def get_registry_path():
@@ -13,19 +14,8 @@ def get_registry_path():
     )
 
 
-    return (
-
-        Path("agents")
-
-        /
-
-        "registry"
-
-        /
-
-        registry_name
-
-    )
+    registry_path = Path(registry_name)
+    return registry_path if registry_path.is_absolute() else REGISTRY_ROOT / registry_path
 
 
 

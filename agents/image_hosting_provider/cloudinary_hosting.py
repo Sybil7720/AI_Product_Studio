@@ -3,10 +3,10 @@ import os
 import re
 from pathlib import Path
 
-from dotenv import load_dotenv
 
+from ..paths import load_project_dotenv
 
-load_dotenv()
+load_project_dotenv()
 
 
 def _product_slug(image_path):

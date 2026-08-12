@@ -16,6 +16,7 @@ from .design_fidelity_agent import validate_fidelity
 from .design_content_guard_agent import validate_content
 from .design_shortlist_agent import build_shortlist
 from .product_context import get_product, set_product
+from .paths import DESIGN_ROOT
 
 
 SCHEMA_VERSION = "2.0"
@@ -61,7 +62,7 @@ def _next_version(generated_dir, image_type):
 
 
 def _template_image(template_id):
-    directory = Path("designs/templates") / template_id / "originals"
+    directory = DESIGN_ROOT / "templates" / template_id / "originals"
     if not directory.is_dir():
         return None
     for path in sorted(directory.iterdir()):

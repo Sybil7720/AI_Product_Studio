@@ -1,6 +1,8 @@
 import json
 
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 from .utils import (
@@ -15,7 +17,7 @@ def check_image_quality(product):
 
     report = (
 
-         Path("products")
+         PRODUCT_ROOT
          /
          product
          /

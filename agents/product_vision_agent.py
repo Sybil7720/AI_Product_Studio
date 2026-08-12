@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from .paths import PRODUCT_ROOT, repository_relative
 
 from .product_context import get_product, set_product
 from .vision_provider.provider_loader import get_provider
@@ -10,9 +11,7 @@ from .vision_provider.provider_loader import get_provider
 def find_product_image(product):
 
 
-    base_dir = Path(
-        "products"
-    ) / product
+    base_dir = PRODUCT_ROOT / product
 
 
 
@@ -114,7 +113,7 @@ def analyze_product(product):
 
     output_dir = (
 
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /
@@ -144,7 +143,7 @@ def analyze_product(product):
 
         "source_image":
 
-        str(image_path),
+        repository_relative(image_path),
 
 
 

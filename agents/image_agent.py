@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 from .utils import (
@@ -29,7 +31,7 @@ def generate_image_strategy(product):
 
 
     base = (
-        Path("products")
+        PRODUCT_ROOT
         /
         product
     )
@@ -180,7 +182,7 @@ def save_strategy(
 
 
     folder = (
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /

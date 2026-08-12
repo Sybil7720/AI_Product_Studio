@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 from .utils import (
@@ -36,7 +38,7 @@ def analyze_product(product):
 
 
     base = (
-        Path("products")
+        PRODUCT_ROOT
         /
         product
     )
@@ -197,7 +199,7 @@ def save_strategy(
 
     output_dir = (
 
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /

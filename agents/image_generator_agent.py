@@ -1,12 +1,14 @@
 import json
 from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
 def load_image_strategy(product):
 
     path = (
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /
@@ -132,7 +134,7 @@ def save_tasks(
 
 
     folder = (
-        Path("products")
+        PRODUCT_ROOT
         /
         product
         /
