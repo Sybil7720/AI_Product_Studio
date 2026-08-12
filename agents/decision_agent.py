@@ -1,459 +1,74 @@
 import json
-from pathlib import Path
+
+from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
-
-
-
-def load_json(path):
-
-    if not path.exists():
-
-        return {}
-
-
-    return json.loads(
-
-        path.read_text(
-            encoding="utf-8"
-        )
-
-    )
-
-
-
-def analyze(product):
-
-
-    base = Path(
-        f"products/{product}"
-    )
-
-
-    vision = load_json(
-
-        base /
-        "vision" /
-        "product_profile.json"
-
-    )
-
-
-    market = load_json(
-
-        base /
-        "market" /
-        "market_report.json"
-
-    )
-
-
-    competitors = load_json(
-
-        base /
-        "competitor" /
-        "search_results.json"
-
-    )
-
-
-    category = vision.get(
-        "category",
-        ""
-    )
-
-
-    features = vision.get(
-        "features",
-        []
-    )
-
-
-
-    competitor_count = len(
-        competitors
-    )
-
-
-
-    price = market.get(
-
-        "price_analysis",
-
-        {}
-
-    )
-
-
-    avg_price = price.get(
-
-        "average",
-
-        0
-
-    )
-
-
-
-    # ----------------
-    # scoring
-    # ----------------
-
-
-    market_score = 70
-
-
-    if competitor_count > 0:
-
-        market_score += 10
-
-
-
-    if avg_price >= 20:
-
-        market_score += 5
-
-
-
-    competition_score = 80
-
-
-    if competitor_count > 20:
-
-        competition_score -= 20
-
-
-
-    margin_score = 75
-
-
-    if avg_price >= 25:
-
-        margin_score += 10
-
-
-
-    content_score = 80
-
-
-    visual_words = [
-
-        "carbon",
-
-        "fiber",
-
-        "texture",
-
-        "design",
-
-        "upgrade"
-
-    ]
-
-
-    feature_text = " ".join(
-
-        features
-
-    ).lower()
-
-
-
-    for word in visual_words:
-
-        if word in feature_text:
-
-            content_score += 2
-
-
-
-    content_score = min(
-
-        content_score,
-
-        95
-
-    )
-
-
-
-    total = round(
-
-        (
-
-            market_score +
-
-            competition_score +
-
-            margin_score +
-
-            content_score
-
-        )
-
-        /
-
-        4
-
-    )
-
-
-
-    if total >= 80:
-
-        decision = "GO"
-
-
-    elif total >= 60:
-
-        decision = "TEST"
-
-
-    else:
-
-        decision = "NO"
-
-
-
-    result = {
-
-
-        "product":
-
-        product,
-
-
-        "category":
-
-        category,
-
-
-        "decision":
-
-        decision,
-
-
-        "score":
-
-        total,
-
-
-        "dimensions":
-
-        {
-
-            "market":
-
-            market_score,
-
-
-            "competition":
-
-            competition_score,
-
-
-            "margin":
-
-            margin_score,
-
-
-            "content":
-
-            content_score
-
+from .research_evidence import product_evidence, result_data_status, result_items
+
+
+def _load(path, default):
+    if not path.is_file():
+        return default
+    value = json.loads(path.read_text(encoding="utf-8"))
+    return value
+
+
+def build_decision(product, profile, market, search_payload):
+    evidence = product_evidence(product, profile)
+    search_items = result_items(search_payload)
+    search_status = result_data_status(search_items)
+    observed_market = market.get("data_status") == "observed" and search_status == "observed"
+    advantages = []
+    if evidence["features"]:
+        advantages.append("Explicit product features are available for validation")
+    if observed_market and search_items:
+        advantages.append("Observed competitor listings are available")
+    risks = []
+    if not observed_market:
+        risks.append("Insufficient real market evidence")
+    if not evidence["features"]:
+        risks.append("Product features require verification")
+    if evidence["compatibility"]:
+        risks.append("Explicit compatibility must be verified before publication")
+    status = "insufficient_evidence" if not observed_market else "requires_human_review"
+    return {
+        "product": product,
+        "category": evidence["category"],
+        "status": status,
+        "decision": "UNKNOWN",
+        "score": None,
+        "dimensions": {"market": None, "competition": None, "margin": None, "content": None},
+        "market_data": {
+            "data_status": market.get("data_status", "insufficient_evidence"),
+            "competitor_count": market.get("competitor_count") if observed_market else None,
+            "average_price": market.get("price_analysis", {}).get("average") if observed_market else None,
         },
-
-
-        "market_data":
-
-        {
-
-            "competitor_count":
-
-            competitor_count,
-
-
-            "average_price":
-
-            avg_price
-
+        "advantages": advantages,
+        "risk": risks,
+        "evidence": {
+            "materials": evidence["materials"],
+            "features": evidence["features"],
+            "compatibility": evidence["compatibility"],
+            "installation": evidence["installation"],
         },
-
-
-        "advantages":
-
-        [
-
-            "Clear visual upgrade",
-
-            "Easy ecommerce demonstration",
-
-            "Suitable for content marketing"
-
-        ],
-
-
-        "risk":
-
-        [
-
-            "Vehicle compatibility required",
-
-            "Need supplier validation",
-
-            "Need trademark check"
-
-        ]
-
     }
 
 
-
-    output = (
-
-        base /
-        "decision.json"
-
-    )
-
-
-    output.write_text(
-
-        json.dumps(
-
-            result,
-
-            indent=4,
-
-            ensure_ascii=False
-
-        ),
-
-        encoding="utf-8"
-
-    )
-
-
-
-
-    # Markdown report
-
-
-    report = f"""
-
-# AI Product Decision Report
-
-
-## Product
-
-{product}
-
-
-
-## Decision
-
-{decision}
-
-
-
-## Score
-
-{total}/100
-
-
-
-## Dimensions
-
-
-Market:
-
-{market_score}
-
-
-
-Competition:
-
-{competition_score}
-
-
-
-Margin:
-
-{margin_score}
-
-
-
-Content:
-
-{content_score}
-
-
-
-## Market
-
-
-Competitors:
-
-{competitor_count}
-
-
-Average price:
-
-${avg_price}
-
-
-
-## Advantages
-
-
-- Clear visual upgrade
-
-- Easy installation
-
-- Suitable for ecommerce content
-
-
-
-## Risks
-
-
-- Vehicle compatibility
-
-- Supplier verification
-
-- Trademark check
-
-
-
-"""
-
-
-    report_path = (
-
-        base /
-        "decision_report.md"
-
-    )
-
-
-    report_path.write_text(
-
-        report,
-
-        encoding="utf-8"
-
-    )
-
-
-
-    print(
-        "✅ Decision generated:"
-    )
-
-    print(output)
-
-    print(report_path)
-
-
+def analyze(product):
+    root = PRODUCT_ROOT / product
+    profile = _load(root / "vision" / "product_profile.json", {})
+    market = _load(root / "market" / "market_report.json", {})
+    search = _load(root / "competitor" / "search_results.json", [])
+    result = build_decision(product, profile, market, search)
+    output = root / "decision.json"
+    output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    report = [
+        "# AI Product Decision Report", "", f"Product: {product}",
+        f"Status: {result['status']}", "Decision: UNKNOWN", "Score: Unknown", "",
+        "## Advantages", *(f"- {item}" for item in result["advantages"]), "",
+        "## Risks", *(f"- {item}" for item in result["risk"]),
+    ]
+    (root / "decision_report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+    return result
 
 
 def main():

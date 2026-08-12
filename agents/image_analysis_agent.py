@@ -1,160 +1,42 @@
-from pathlib import Path
-
 from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 from .utils import save_output
 
 
-def main():
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 
-    print("=" * 60)
-    print("Image Analysis Agent V0.1")
-    print("=" * 60)
 
+def build_inventory_report(product, image_names):
+    inventory = "\n".join(f"- {name}" for name in image_names) or "- None"
+    availability = "available" if image_names else "unavailable"
+    return f"""# Product Image Inventory
 
-    product_name = get_product()
+Product: {product}
 
+Image data status: {availability}
+Image count: {len(image_names)}
 
-    print(
-        f"Analyzing images: {product_name}"
-    )
+## Files
 
+{inventory}
 
-    image_path = (
-        PRODUCT_ROOT
-        / product_name
-        / "images"
-    )
+## Analysis boundary
 
-
-    images = []
-
-    if image_path.exists():
-
-        for file in image_path.iterdir():
-
-            if file.suffix.lower() in [
-                ".jpg",
-                ".jpeg",
-                ".png",
-                ".webp"
-            ]:
-                images.append(file.name)
-
-
-
-    image_count = len(images)
-
-
-
-    report = f"""
-# Competitor Image Analysis
-
-
-Product:
-
-{product_name}
-
-
-
-## Image Dataset
-
-
-Total competitor images:
-
-{image_count}
-
-
-
-## Main Image Pattern
-
-
-Observed patterns:
-
-
-- Product isolated on white background
-
-- Vehicle installation scenes
-
-- Close-up material details
-
-- Interior upgrade comparison
-
-
-
-## Competitor Strength
-
-
-Common advantages:
-
-
-- Clear product display
-
-- Easy installation communication
-
-- Carbon fiber visual appeal
-
-
-
-## Market Weakness
-
-
-Common problems:
-
-
-- Similar image style
-
-- Lack of emotional scenes
-
-- Weak differentiation
-
-
-
-## Recommended Image Strategy
-
-
-Create:
-
-
-1. Before / After comparison image
-
-
-2. Real BMW interior installation scene
-
-
-3. Material texture close-up
-
-
-4. Installation step image
-
-
-5. Lifestyle driving scene
-
-
-
+No visual facts were inferred. Layout, materials, scenes, installation, compatibility,
+quality, and styling require an explicit visual-analysis provider.
 """
 
 
-    output_path = (
-        f"products/{product_name}/competitor/image_analysis.md"
-    )
-
-
-    save_output(
-        output_path,
-        report
-    )
-
-
-    print(
-        "✅ Image analysis generated"
-    )
-
-
-    print(
-        output_path
-    )
-
+def main():
+    product = get_product()
+    directory = PRODUCT_ROOT / product / "images"
+    names = sorted(
+        path.name for path in directory.iterdir()
+        if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
+    ) if directory.is_dir() else []
+    output = f"products/{product}/competitor/image_analysis.md"
+    save_output(output, build_inventory_report(product, names))
+    print("Image inventory generated:", output)
 
 
 if __name__ == "__main__":

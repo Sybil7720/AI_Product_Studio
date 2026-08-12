@@ -1,62 +1,38 @@
-def search(
-    keyword,
-    platform=None
-):
+"""Deterministic product-neutral Search mock for offline pipeline testing."""
+
+import hashlib
+
+from ..product_context import get_product
 
 
-    print(
-        "Mock searching:",
-        keyword
-    )
-
-
+def search(keyword, platform=None):
+    query = " ".join(str(keyword or "").split())
+    product = get_product()
+    token = hashlib.sha256(f"{product}|{platform}|{query}".encode()).hexdigest()[:10]
+    label = query or "Current product"
     return [
-
         {
-
-            "title":
-            "Carbon Fiber Gear Shift Knob Cover",
-
-            "platform":
-            platform or "Google",
-
-            "price":
-            "$19.99",
-
-            "brand":
-            "Generic",
-
-            "rating":
-            "4.6",
-
-            "reviews":
-            "328",
-
-            "url":
-            "https://example.com"
-
+            "title": f"Mock reference for {label}",
+            "platform": platform or "Mock Search",
+            "price": None,
+            "brand": "",
+            "rating": None,
+            "reviews": None,
+            "url": f"mock://search/{token}",
+            "data_status": "mock",
+            "source_type": "mock_result",
+            "matched_query": query,
         },
-
         {
-
-            "title":
-            "BMW Interior Carbon Fiber Shift Trim",
-
-            "platform":
-            platform or "Google",
-
-            "price":
-            "$29.99",
-
-            "brand":
-            "Aftermarket",
-
-            "rating":
-            "4.5",
-
-            "reviews":
-            "156"
-
-        }
-
+            "title": f"Mock alternative for {label}",
+            "platform": platform or "Mock Search",
+            "price": None,
+            "brand": "",
+            "rating": None,
+            "reviews": None,
+            "url": f"mock://search/{token}-alternative",
+            "data_status": "mock",
+            "source_type": "mock_result",
+            "matched_query": query,
+        },
     ]

@@ -1,450 +1,94 @@
 import json
-from pathlib import Path
 
 from .paths import PRODUCT_ROOT
-
-
-from .utils import (
-    load_spec,
-    parse_front_matter,
-    save_research
-)
-
-
-from .template_engine import (
-    load_template,
-    render_template
-)
-
-
 from .product_context import get_product, set_product
-
+from .research_evidence import product_evidence
+from .utils import save_research
 
 
 def load_product_profile(product):
-
-
-    path = (
-
-        PRODUCT_ROOT
-        /
-        product
-        /
-        "vision"
-        /
-        "product_profile.json"
-
-    )
-
-
-    if not path.exists():
-
-        raise FileNotFoundError(
-
-            f"Product profile not found: {path}"
-
-        )
-
-
-    with open(
-
-        path,
-
-        "r",
-
-        encoding="utf-8"
-
-    ) as f:
-
-        return json.load(f)
-
-
-
-
-def save_search_plan(product, data):
-
-
-    output_dir = (
-
-        PRODUCT_ROOT
-        /
-        product
-        /
-        "research"
-
-    )
-
-
-    output_dir.mkdir(
-
-        parents=True,
-
-        exist_ok=True
-
-    )
-
-
-    output = (
-
-        output_dir
-        /
-        "competitor_search_plan.json"
-
-    )
-
-
-    with open(
-
-        output,
-
-        "w",
-
-        encoding="utf-8"
-
-    ) as f:
-
-
-        json.dump(
-
-            data,
-
-            f,
-
-            ensure_ascii=False,
-
-            indent=2
-
-        )
-
-
-    return output
-
-
-
-
-def main():
-
-
-    print("=" * 60)
-
-    print("Research Agent V1.0")
-
-    print("=" * 60)
-
-
-
-    product_name = get_product()
-
-
-
-    print(
-        "Current product:",
-        product_name
-    )
-
-
-
-    # 读取 Gemini Vision 产品画像
-
-    profile = load_product_profile(
-
-        product_name
-
-    )
-
-
-
-    identity = profile.get(
-
-        "product_identity",
-
-        {}
-
-    )
-
-
-
-    keywords = profile.get(
-
-        "search_keywords",
-
-        {}
-
-    )
-
-
-
-    category = profile.get(
-
-        "category",
-
-        ""
-
-    )
-
-
-
-    materials = profile.get(
-
-        "materials",
-
-        []
-
-    )
-
-
-
-    features = profile.get(
-
-        "features",
-
-        []
-
-    )
-
-
-
-    # 创建搜索计划
-
-
-    search_plan = {
-
-
-        "product":
-
-        product_name,
-
-
-        "product_identity":
-
-        identity,
-
-
-        "category":
-
-        category,
-
-
-        "materials":
-
-        materials,
-
-
-        "features":
-
-        features,
-
-
-        "search_keywords":
-
-        keywords,
-
-
-        "research_targets":
-
-        [
-
-            "Competitor products",
-
-            "Market price",
-
-            "Customer reviews",
-
-            "Brand analysis",
-
-            "Sales signals",
-
-            "Product images"
-
-        ]
-
-
+    path = PRODUCT_ROOT / product / "vision" / "product_profile.json"
+    if not path.is_file():
+        raise FileNotFoundError(f"Product profile not found: {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def build_search_plan(product, evidence):
+    keywords = evidence["search_keywords"]
+    if not keywords.get("google"):
+        base = " ".join(filter(None, (evidence["name"], evidence["category"]))).strip()
+        keywords = {**keywords, "google": [base] if base else []}
+    targets = ["competitor products", "observable listing prices", "customer review availability"]
+    if evidence["materials"]:
+        targets.append("documented material claims")
+    if evidence["compatibility"]:
+        targets.append("documented compatibility")
+    if evidence["installation"]:
+        targets.append("documented installation requirements")
+    return {
+        "product": product,
+        "product_identity": evidence["identity"],
+        "category": evidence["category"],
+        "materials": evidence["materials"],
+        "features": evidence["features"],
+        "compatibility": evidence["compatibility"],
+        "installation": evidence["installation"],
+        "search_keywords": keywords,
+        "research_targets": targets,
+        "data_status": "research_plan",
     }
 
 
+def build_research_report(evidence):
+    def lines(values):
+        return "\n".join(f"- {item}" for item in values) if values else "- Unknown / insufficient evidence"
+    name = evidence["name"] or "Unknown product"
+    return f"""# {name} Product Research Report
 
-    plan_path = save_search_plan(
+## Evidence status
 
-        product_name,
+This report is a deterministic research plan. Market claims require Search evidence.
 
-        search_plan
+## Product identity
 
-    )
+- Category: {evidence['category'] or 'Unknown'}
+- Chinese name: {evidence['identity']['name_cn'] or 'Unknown'}
+- English name: {evidence['identity']['name_en'] or 'Unknown'}
+- Japanese name: {evidence['identity']['name_jp'] or 'Unknown'}
 
+## Explicit materials
 
-    print()
+{lines(evidence['materials'])}
 
-    print(
+## Explicit features
 
-        "✅ Competitor search plan created:"
+{lines(evidence['features'])}
 
-    )
+## Explicit compatibility
 
-    print(
+{lines(evidence['compatibility'])}
 
-        plan_path
+## Explicit installation evidence
 
-    )
+{lines(evidence['installation'])}
 
+## Research boundary
 
-
-    # 继续生成 research.md
-
-
-    content = load_spec()
-
-
-
-    product, markdown = parse_front_matter(
-
-        content
-
-    )
-
-
-
-    product.update({
-
-
-        "product_name":
-
-        identity.get(
-
-            "name_en",
-
-            product_name
-
-        ),
-
-
-        "category":
-
-        category,
-
-
-        "keywords":
-
-        ", ".join(
-
-            keywords.get(
-
-                "google",
-
-                []
-
-            )
-
-        ),
-
-
-
-        "product_position":
-
-        f"""
-
-{identity.get('name_en','Product')}
-
-belongs to:
-
-{category}
-
-Target market:
-Automotive modification and interior accessories.
-
-""",
-
-
-        "selling_points":
-
-        "\n".join(
-
-            [
-
-                "- " + x
-
-                for x in features
-
-            ]
-
-        ),
-
-
-        "main_image":
-
-        "Premium product hero image with automotive interior scene",
-
-
-        "scene_image":
-
-        "Real vehicle installation scenario",
-
-
-        "detail_image":
-
-        "Material texture and installation details",
-
-
-        "video_plan":
-
-        """
-
-0-3s:
-Show original vehicle interior
-
-3-7s:
-Installation process
-
-7-10s:
-Final upgraded appearance
-
+No market size, demand, audience, pricing, or performance claim is asserted without evidence.
 """
 
-    })
 
-
-
-    template = load_template(
-
-        "research_template.md"
-
-    )
-
-
-
-    report = render_template(
-
-        template,
-
-        product
-
-    )
-
-
-
-    path = save_research(
-
-        product_name,
-
-        report
-
-    )
-
-
-    print()
-
-    print(
-
-        "✅ Research report generated:"
-
-    )
-
-    print(
-
-        path
-
-    )
-
-
+def main():
+    product = get_product()
+    evidence = product_evidence(product, load_product_profile(product))
+    plan = build_search_plan(product, evidence)
+    output_dir = PRODUCT_ROOT / product / "research"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    plan_path = output_dir / "competitor_search_plan.json"
+    plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+    report_path = save_research(product, build_research_report(evidence))
+    print("Research plan created:", plan_path)
+    print("Research report generated:", report_path)
 
 
 if __name__ == "__main__":
