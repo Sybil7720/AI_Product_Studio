@@ -2,8 +2,18 @@ import os
 import json
 from pathlib import Path
 
-from google import genai
-from google.genai import types
+
+def _load_gemini_sdk():
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError as exc:
+        dependency = getattr(exc, "name", None) or "google-genai"
+        raise RuntimeError(
+            f"Provider unavailable. Missing dependency: {dependency}. "
+            "Install project dependencies or use a non-Gemini feature."
+        ) from None
+    return genai, types
 
 
 
@@ -24,6 +34,8 @@ def clean_json(text):
 
 
 def analyze_with_prompt(image_path, prompt):
+
+    genai, types = _load_gemini_sdk()
 
     api_key = os.getenv(
         "GEMINI_API_KEY"

@@ -14,8 +14,8 @@
 ## 使用方式
 
 ```bash
-cp .env.example .env
-# 编辑 .env 填入 API Keys
+cp ../.env.example ../.env
+# 编辑仓库根目录 .env，只填写需要启用的 Provider 凭证
 ```
 
 ## 注意事项

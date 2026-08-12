@@ -7,6 +7,10 @@ from dotenv import load_dotenv
 from .mock_rewrite import MockRewriteProvider
 
 
+class ProviderUnavailableError(RuntimeError):
+    """Safe feature-level error for an optional provider dependency."""
+
+
 def load_rewrite_provider(provider_name=None, scenario="success"):
     load_dotenv()
     selected = str(
@@ -18,7 +22,14 @@ def load_rewrite_provider(provider_name=None, scenario="success"):
             model=os.getenv("LISTING_REWRITE_MODEL", "mock-rewrite-v1") or "mock-rewrite-v1",
         )
     if selected == "openai":
-        from .openai_rewrite import OpenAIRewriteProvider
+        try:
+            from .openai_rewrite import OpenAIRewriteProvider
+        except ImportError as exc:
+            dependency = getattr(exc, "name", None) or "openai"
+            raise ProviderUnavailableError(
+                f"Provider unavailable. Missing dependency: {dependency}. "
+                "Install project dependencies or switch to Mock provider."
+            ) from None
 
         return OpenAIRewriteProvider()
     raise ValueError(

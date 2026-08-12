@@ -3,8 +3,6 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 
 
 load_dotenv()
@@ -42,7 +40,20 @@ marketing copy.
 """.strip()
 
 
-def _image_part(path):
+def _load_gemini_sdk():
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError as exc:
+        dependency = getattr(exc, "name", None) or "google-genai"
+        raise RuntimeError(
+            f"Provider unavailable. Missing dependency: {dependency}. "
+            "Install project dependencies or switch to Mock provider."
+        ) from None
+    return genai, types
+
+
+def _image_part(path, types):
     path = Path(path)
     mime_type = mimetypes.guess_type(path.name)[0] or "image/jpeg"
     if mime_type not in {"image/jpeg", "image/png", "image/webp"}:
@@ -84,7 +95,7 @@ def _approved_output_text(task):
     return approved
 
 
-def _parts(operation, task, product_image, template_image, reference_images):
+def _parts(operation, task, product_image, template_image, reference_images, types):
     approved_text = _approved_output_text(task)
     approved_instruction = (
         "APPROVED OUTPUT TEXT = " + repr(approved_text) + ". "
@@ -114,7 +125,7 @@ def _parts(operation, task, product_image, template_image, reference_images):
                 "and visible features must remain unchanged."
             )
         ),
-        _image_part(product_image),
+        _image_part(product_image, types),
     ]
     if template_image:
         parts.extend(
@@ -126,7 +137,7 @@ def _parts(operation, task, product_image, template_image, reference_images):
                         "or any visible words shown in the template."
                     )
                 ),
-                _image_part(template_image),
+                _image_part(template_image, types),
             ]
         )
     else:
@@ -142,7 +153,7 @@ def _parts(operation, task, product_image, template_image, reference_images):
         )
     )
     for reference in (reference_images or [])[:3]:
-        parts.append(_image_part(reference))
+        parts.append(_image_part(reference, types))
     parts.append(
         types.Part.from_text(
             text=(
@@ -171,6 +182,7 @@ def create_image(
     image_size="1K",
     aspect_ratio="1:1",
 ):
+    genai, types = _load_gemini_sdk()
     if operation not in SUPPORTED_OPERATIONS:
         raise ValueError(f"Unsupported operation: {operation}")
     if image_size not in SUPPORTED_IMAGE_SIZES:
@@ -185,7 +197,10 @@ def create_image(
             model=model,
             contents=types.Content(
                 role="user",
-                parts=_parts(operation, task, product_image, template_image, reference_images),
+                parts=_parts(
+                    operation, task, product_image, template_image,
+                    reference_images, types,
+                ),
             ),
             config=types.GenerateContentConfig(
                 response_modalities=["IMAGE"],
