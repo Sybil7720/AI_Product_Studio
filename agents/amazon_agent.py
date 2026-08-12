@@ -1,140 +1,33 @@
-from .utils import (
-    load_product_file,
-    save_output
-)
-
+from .content_evidence import build_content_evidence, fact_lines, legacy_header
 from .product_context import get_product, set_product
+from .utils import save_output
 
 
-def generate_amazon_content():
-
-
-    brain = load_product_file(
-        "brain/product_memory.json"
-    )
-
-
-    competitor = load_product_file(
-        "competitor/report.md"
-    )
-
-
+def generate_amazon_content(evidence=None):
     product = get_product()
-
-
-    result = {}
-
-
-    result["title"] = f"""
-{product.replace("_"," ").title()}
-Premium Automotive Interior Accessory
-Carbon Fiber Style Upgrade Trim
-Easy Installation For Car Modification
-"""
-
-
-    result["bullet_points"] = """
-
-1. Premium Interior Upgrade
-Transform your vehicle interior with a sporty carbon fiber style design.
-
-
-2. Easy Installation
-Designed for quick installation without professional tools.
-
-
-3. High Quality Material
-Made with durable material for long-lasting performance.
-
-
-4. Perfect Fit Design
-Designed according to vehicle interior structure.
-
-
-5. Enhance Driving Experience
-Create a more premium and personalized cabin atmosphere.
-
-"""
-
-
-    result["description"] = f"""
-Upgrade your vehicle interior with this premium automotive accessory.
-
-Product:
-{product}
-
-
-Features:
-
-- Sporty carbon fiber appearance
-- Easy installation
-- Premium interior styling
-- Improved driving atmosphere
-
-
-Suitable for car enthusiasts looking for affordable interior upgrades.
-
-"""
-
-
-    result["keywords"] = """
-
-carbon fiber interior accessory,
-car interior decoration,
-automotive trim,
-vehicle modification,
-car accessories,
-premium interior upgrade
-
-"""
-
-
-    return result
-
+    evidence = evidence or build_content_evidence(product)
+    name = evidence["name"] or "Unknown product"
+    title_parts = [name]
+    if evidence["materials"]:
+        title_parts.append(", ".join(evidence["materials"]))
+    facts = fact_lines(evidence)
+    header = legacy_header()
+    return {
+        "title": f"{header}\n\n{' - '.join(title_parts)}\n",
+        "bullet_points": f"{header}\n\n" + ("\n".join(f"- {item}" for item in facts) or "No verified selling points available") + "\n",
+        "description": f"{header}\n\nProduct: {name}\nCategory: {evidence['category'] or 'Unknown'}\n" + "\n".join(facts) + "\n",
+        "keywords": f"{header}\n\n" + "\n".join(filter(None, [name, evidence["category"], *evidence["materials"]])) + "\n",
+    }
 
 
 def main():
-
-    print("=" * 60)
-    print("Amazon Agent V0.1")
-    print("=" * 60)
-
-
-    product = get_product()
-    content = generate_amazon_content()
-
-
-    save_output(
-        f"products/{product}/output/platform/amazon/title.md",
-        content["title"]
-    )
-
-
-    save_output(
-        f"products/{product}/output/platform/amazon/bullet_points.md",
-        content["bullet_points"]
-    )
-
-
-    save_output(
-        f"products/{product}/output/platform/amazon/description.md",
-        content["description"]
-    )
-
-
-    save_output(
-        f"products/{product}/output/platform/amazon/keywords.md",
-        content["keywords"]
-    )
-
-
-    print(
-        "✅ Amazon content generated"
-    )
+    product = get_product(); content = generate_amazon_content()
+    for filename, key in (("title.md", "title"), ("bullet_points.md", "bullet_points"), ("description.md", "description"), ("keywords.md", "keywords")):
+        save_output(f"products/{product}/output/platform/amazon/{filename}", content[key])
+    print("Legacy Amazon content generated; human review required")
 
 
 if __name__ == "__main__":
     import sys
-    if len(sys.argv) > 1:
-        set_product(sys.argv[1])
+    if len(sys.argv) > 1: set_product(sys.argv[1])
     main()

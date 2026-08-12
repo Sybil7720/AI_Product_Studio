@@ -1,223 +1,54 @@
-from .utils import (
-    load_product_file,
-    save_output
-)
-
+from .content_evidence import build_content_evidence, fact_lines, legacy_header
 from .product_context import get_product, set_product
+from .utils import load_product_file, save_output
 
 
+def analyze_listing(evidence=None, current_title=None, current_description=None):
+    product = get_product(); evidence = evidence or build_content_evidence(product)
+    title = current_title if current_title is not None else load_product_file("output/platform/amazon/title.md")
+    description = current_description if current_description is not None else load_product_file("output/platform/amazon/description.md")
+    facts = fact_lines(evidence); header = legacy_header()
+    review = f"""{header}
 
-def analyze_listing():
+# Legacy Evidence Coverage Review
 
+Product: {evidence['name'] or 'Unknown product'}
 
-    product = get_product()
+Current title:
+{title}
 
+Current description:
+{description}
 
-    score = load_product_file(
-        "score.md"
-    )
+Evidence-covered fields:
+{chr(10).join(f'- {item}' for item in facts) if facts else '- None'}
 
+Missing evidence:
+{chr(10).join(f'- {item}' for item in evidence['missing_fields']) if evidence['missing_fields'] else '- None'}
 
-    competitor = load_product_file(
-        "competitor/report.md"
-    )
+Source market status: {evidence['source_status']['market']}
 
-
-    amazon_title = load_product_file(
-        "output/platform/amazon/title.md"
-    )
-
-
-    amazon_description = load_product_file(
-        "output/platform/amazon/description.md"
-    )
-
-
-    result = {}
-
-
-    result["review"] = f"""
-# Listing Review
-
-
-Product:
-
-{product}
-
-
-## Current Situation
-
-
-Amazon Title:
-
-{amazon_title}
-
-
-Description:
-
-{amazon_description}
-
-
-
-## Market Analysis
-
-
-Competitor Reference:
-
-{competitor}
-
-
-
-## Product Score
-
-
-{score}
-
-
+Unsupported claims:
+- This Legacy reviewer does not certify free-form existing copy.
+- Run the Modern Listing Validator for claim-level validation.
 """
+    boundary = f"""{header}
 
-
-    result["improvement"] = """
-
-# Listing Improvement Suggestions
-
-
-## Title Optimization
-
-
-Current:
-
-Focus mainly on product name.
-
-
-Improve:
-
-Add:
-
-- Vehicle compatibility
-- Core benefit
-- User scenario
-- Search keywords
-
-
-
-## Bullet Point Optimization
-
-
-Need stronger structure:
-
-
-1.
-Problem
-
-
-2.
-Solution
-
-
-3.
-Material
-
-
-4.
-Installation
-
-
-5.
-User benefit
-
-
-
-## Image Improvement
-
-
-Add:
-
-- Before / After comparison
-- Installation demonstration
-- Real vehicle scene
-
-
+Legacy optimization only.
+Does not replace Modern Listing Validator.
+No new product claim is proposed.
 """
-
-
-    result["strategy"] = """
-
-# Conversion Strategy
-
-
-Primary Buyer:
-
-Car owners who want affordable interior upgrades.
-
-
-Purchase Motivation:
-
-
-1.
-Improve vehicle appearance
-
-
-2.
-Personal customization
-
-
-3.
-Low-cost modification
-
-
-Conversion Focus:
-
-
-Small price.
-Large visual improvement.
-
-
-"""
-
-
-    return result
-
+    return {"review": review, "improvement": boundary, "strategy": boundary}
 
 
 def main():
-
-
-    print("=" * 60)
-    print("Listing Optimization Agent V0.1")
-    print("=" * 60)
-
-
-    product = get_product()
-    content = analyze_listing()
-
-
-    save_output(
-        f"products/{product}/output/optimization/listing_review.md",
-        content["review"]
-    )
-
-
-    save_output(
-        f"products/{product}/output/optimization/improvement.md",
-        content["improvement"]
-    )
-
-
-    save_output(
-        f"products/{product}/output/optimization/conversion_strategy.md",
-        content["strategy"]
-    )
-
-
-    print(
-        "✅ Listing optimization generated"
-    )
-
+    product = get_product(); content = analyze_listing()
+    for filename, key in (("listing_review.md", "review"), ("improvement.md", "improvement"), ("conversion_strategy.md", "strategy")):
+        save_output(f"products/{product}/output/optimization/{filename}", content[key])
+    print("Legacy Listing evidence review generated")
 
 
 if __name__ == "__main__":
     import sys
-    if len(sys.argv) > 1:
-        set_product(sys.argv[1])
+    if len(sys.argv) > 1: set_product(sys.argv[1])
     main()

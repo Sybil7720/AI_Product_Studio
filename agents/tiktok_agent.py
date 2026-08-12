@@ -1,174 +1,36 @@
-from .utils import (
-    load_product_file,
-    save_output
-)
+import re
 
+from .content_evidence import build_content_evidence, fact_lines, legacy_header
 from .product_context import get_product, set_product
+from .utils import save_output
 
 
-
-def generate_tiktok_content():
-
-
-    product = get_product()
+def _tag(value):
+    return "#" + re.sub(r"[^A-Za-z0-9\u4e00-\u9fff]+", "", str(value))
 
 
-    brain = load_product_file(
-        "brain/product_memory.json"
-    )
-
-
-    result = {}
-
-
-    result["hooks"] = """
-
-# TikTok Hook Ideas
-
-
-Hook 1:
-
-I upgraded my BMW interior with this $20 accessory.
-
-
-Hook 2:
-
-Your BMW interior looks expensive,
-but this small upgrade changes everything.
-
-
-Hook 3:
-
-Before you spend thousands on modifications,
-try this first.
-
-
-Hook 4:
-
-The easiest BMW interior upgrade you can install yourself.
-
-
-"""
-
-
-    result["script"] = """
-
-# TikTok Video Script
-
-
-## 0-3 Seconds
-
-Scene:
-Show original BMW interior.
-
-Text:
-"Your BMW interior looks outdated?"
-
-
-## 3-8 Seconds
-
-Scene:
-Install carbon fiber gear shift cover.
-
-Action:
-Close-up installation shots.
-
-
-## 8-15 Seconds
-
-Scene:
-Show upgraded interior.
-
-Text:
-"Small change. Big difference."
-
-
-## 15-20 Seconds
-
-Scene:
-Driving shot.
-
-CTA:
-
-Upgrade your BMW interior today.
-
-"""
-
-
-    result["caption"] = """
-
-Small upgrade.
-Premium feeling.
-
-BMW interior transformation.
-
-#BMW
-#CarModification
-#CarAccessories
-
-"""
-
-
-    result["hashtags"] = """
-
-#BMW
-#BMWInterior
-#CarMods
-#CarAccessories
-#AutoUpgrade
-#JDMStyle
-#LuxuryCars
-
-"""
-
-
-    return result
-
+def generate_tiktok_content(evidence=None):
+    product = get_product(); evidence = evidence or build_content_evidence(product)
+    name = evidence["name"] or "Unknown product"; facts = fact_lines(evidence)
+    header = legacy_header()
+    hooks = [f"Product: {name}"] + facts[:2]
+    tags = [_tag(value) for value in (name, evidence["category"]) if value]
+    return {
+        "hooks": f"{header}\n\n" + "\n".join(hooks) + "\n",
+        "script": f"{header}\n\nProduct: {name}\n" + ("\n".join(facts) or "No verified script claims available") + "\n",
+        "caption": f"{header}\n\n{name}\n" + "\n".join(facts) + "\n",
+        "hashtags": f"{header}\n\n" + "\n".join(tags) + "\n",
+    }
 
 
 def main():
-
-    print("=" * 60)
-    print("TikTok Agent V0.1")
-    print("=" * 60)
-
-
-    product = get_product()
-    content = generate_tiktok_content()
-
-
-    save_output(
-        f"products/{product}/output/platform/tiktok/hooks.md",
-        content["hooks"]
-    )
-
-
-    save_output(
-        f"products/{product}/output/platform/tiktok/script.md",
-        content["script"]
-    )
-
-
-    save_output(
-        f"products/{product}/output/platform/tiktok/caption.md",
-        content["caption"]
-    )
-
-
-    save_output(
-        f"products/{product}/output/platform/tiktok/hashtags.md",
-        content["hashtags"]
-    )
-
-
-    print(
-        "✅ TikTok content generated"
-    )
-
+    product = get_product(); content = generate_tiktok_content()
+    for filename, key in (("hooks.md", "hooks"), ("script.md", "script"), ("caption.md", "caption"), ("hashtags.md", "hashtags")):
+        save_output(f"products/{product}/output/platform/tiktok/{filename}", content[key])
+    print("Legacy TikTok content generated; human review required")
 
 
 if __name__ == "__main__":
     import sys
-    if len(sys.argv) > 1:
-        set_product(sys.argv[1])
+    if len(sys.argv) > 1: set_product(sys.argv[1])
     main()
