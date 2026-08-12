@@ -1,126 +1,48 @@
+"""Package a reviewed, product-neutral video plan without calling a Provider."""
+
 import json
-from pathlib import Path
 
 from .paths import PRODUCT_ROOT
 from .product_context import get_product, set_product
 
 
+PLAN_MARKER = "VIDEO PLAN STATUS:"
+
+
+def load_video_plan(product):
+    root = PRODUCT_ROOT / product / "output" / "video"
+    prompt_path = root / "ai_video_prompt.md"
+    strategy_path = root / "video_strategy.md"
+    if not prompt_path.is_file() or not strategy_path.is_file():
+        raise FileNotFoundError("Evidence-based video plan is missing")
+    prompt = prompt_path.read_text(encoding="utf-8")
+    strategy = strategy_path.read_text(encoding="utf-8")
+    if PLAN_MARKER not in prompt or PLAN_MARKER not in strategy:
+        raise ValueError("Legacy or unvalidated video plan cannot be packaged")
+    return prompt, strategy
+
 
 def create_video_tasks(product):
-
-
-    source = (
-        PRODUCT_ROOT
-        / product
-        / "output"
-        / "video"
-        / "ai_video_prompt.md"
-    )
-
-
-    if not source.exists():
-
-        raise FileNotFoundError(
-            "AI video prompt missing"
-        )
-
-
-    with open(
-        source,
-        "r",
-        encoding="utf-8"
-    ) as f:
-
-        prompt = f.read()
-
-
-
-    output = PRODUCT_ROOT / product / "generated"
-
-
-
-    output.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-
-
+    prompt, strategy = load_video_plan(product)
+    insufficient = f"{PLAN_MARKER} insufficient_evidence" in strategy
     tasks = {
-
         "product": product,
-
-        "videos":[
-
-            {
-                "name":
-                "tiktok_product_video",
-
-                "type":
-                "short_video",
-
-                "duration":
-                "12s",
-
-                "prompt":
-                prompt
-            }
-
-        ]
-
+        "videos": [] if insufficient else [{
+            "name": "product_video",
+            "type": "video",
+            "duration": "requires_manual_input",
+            "prompt": prompt,
+        }],
     }
-
-
-
-    path = (
-        output /
-        "video_tasks.json"
-    )
-
-
-    with open(
-        path,
-        "w",
-        encoding="utf-8"
-    ) as f:
-
-        json.dump(
-            tasks,
-            f,
-            indent=4,
-            ensure_ascii=False
-        )
-
-
-    return path
-
-
+    output = PRODUCT_ROOT / product / "generated" / "video_tasks.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(tasks, indent=2, ensure_ascii=False), encoding="utf-8")
+    return output
 
 
 def main():
-
-
-    print("="*60)
-
-    print(
-        "Video Generator Agent V0.1"
-    )
-
-    print("="*60)
-
-
-
     path = create_video_tasks(get_product())
-
-
-    print(
-        "✅ Video tasks generated:"
-    )
-
-
-    print(
-        path
-    )
-
+    print("Evidence-based video tasks packaged; Provider not called:", path)
 
 
 if __name__ == "__main__":

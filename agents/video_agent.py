@@ -1,309 +1,109 @@
-import json
+"""Deterministic, evidence-based planning for the legacy video artifact paths."""
 
-from pathlib import Path
-
-from .paths import PRODUCT_ROOT
+from .content_evidence import build_content_evidence
 from .product_context import get_product, set_product
-
-from .utils import (
-    load_spec,
-    save_output,
-    load_product_file
-)
+from .utils import save_output
 
 
-
-def check_image_quality(product):
-
-    report = (
-
-         PRODUCT_ROOT
-         /
-         product
-         /
-         "generated"
-         /
-         "image_quality_report.json"
-    )
+def _scene(scene_type, values):
+    return {
+        "type": scene_type,
+        "facts": list(values),
+        "status": "evidence_backed",
+    }
 
 
-    if not report.exists():
+def build_video_plan(product, evidence=None):
+    evidence = evidence or build_content_evidence(product)
+    scenes = []
+    if evidence["materials"]:
+        scenes.append(_scene("material", evidence["materials"]))
+    if evidence["features"]:
+        scenes.append(_scene("feature", evidence["features"]))
+    if evidence["installation"]:
+        scenes.append(_scene("installation", evidence["installation"]))
+    if evidence["compatibility"]:
+        scenes.append(_scene("compatibility", evidence["compatibility"]))
+    if evidence["dimensions"]:
+        scenes.append(_scene("dimension", evidence["dimensions"]))
+    if evidence["package_contents"]:
+        scenes.append(_scene("package_contents", evidence["package_contents"]))
 
-        print(
-             "❌ Image quality report missing"
-        )
-        return False
+    status = "ready_for_manual_review" if scenes else "insufficient_evidence"
+    return {
+        "product": product,
+        "name": evidence["name"],
+        "category": evidence["category"],
+        "status": status,
+        "platform": "requires_manual_input",
+        "duration": "requires_manual_input",
+        "source_status": dict(evidence["source_status"]),
+        "safe_phrases": list(evidence["safe_phrases"]),
+        "scenes": scenes,
+        "missing_fields": list(evidence["missing_fields"]),
+    }
 
 
-    with open(
-         report,
-         "r",
-         encoding="utf-8"
-    ) as f:
-         data = json.load(f)
-
-
-
-    if data.get("passed"):
-        print(
-             "✅ Image quality passed"
-        )
-        return True
-
-
+def render_video_plan(plan):
+    facts = "\n".join(f"- {value}" for value in plan["safe_phrases"]) or "- None"
+    if plan["scenes"]:
+        scene_lines = []
+        for index, scene in enumerate(plan["scenes"], 1):
+            scene_lines.append(f"## Scene {index}: {scene['type']}")
+            scene_lines.extend(f"- {value}" for value in scene["facts"])
+        storyboard = "\n".join(scene_lines)
     else:
+        storyboard = "No evidence-backed scenes available. Storyboard requires manual input."
 
-        print(
-             "❌ Image quality failed"
-        )
+    strategy = f"""# Video Strategy
 
-        return False
+VIDEO PLAN STATUS: {plan['status']}
 
+Product: {plan['name'] or 'unknown'}
+Category: {plan['category'] or 'unknown'}
+Platform: {plan['platform']}
+Duration: {plan['duration']}
 
+Verified facts:
+{facts}
 
-def generate_video(
-     product,
-     customer_profile,
-     differentiation,
-     hooks
-):
-
-
-     video = {}
-
-
-
-     video["strategy"] = f"""
-# Video Strategy
-
-## Product
-{product}
-
-## Customer
-{customer_profile}
-
-
-## Differentiation
-{differentiation}
-
-## TikTok Hooks
-{hooks}
-
-
-## Conversion Logic
-
-
-0-3 seconds:
-Show original problem.
-
-
-3-8 seconds:
-Show installation.
-
-
-8-12 seconds:
-Show upgraded result.
-
+No audience, use case, performance, benefit, or visual style is inferred.
 """
+    storyboard_text = f"""# Video Storyboard
 
+VIDEO PLAN STATUS: {plan['status']}
 
-
-     video["storyboard"] = """
-
-# BMW Gear Shift Cover TikTok Storyboard
-
-
-## 0-3s
-Scene:
-Original BMW interior.
-
-
-Camera:
-Macro close-up.
-
-
-Hook:
-
-"Your BMW interior feels ordinary?"
-
-
----
-
-
-## 3-8s
-
-Scene:
-
-Installing carbon fiber cover.
-
-
-Camera:
-
-Hand installation close shot.
-
-
-Hook:
-
-"Upgrade in seconds"
-
-
----
-
-
-## 8-12s
-
-Scene:
-
-Finished BMW interior.
-
-
-Camera:
-
-Cinematic movement.
-
-
-Hook:
-
-"Small upgrade.
-Big difference."
-
+{storyboard}
 """
+    prompt = f"""VIDEO PLAN STATUS: {plan['status']}
 
+Create a video only after manual platform, duration, composition, and style review.
+Use only these verified facts:
+{facts}
 
+Evidence-backed scene outline:
+{storyboard}
 
-     video["ai_prompt"] = """
-
-Create a 12 second premium automotive TikTok video.
-
-
-Product:
-
-BMW Carbon Fiber Gear Shift Cover
-
-
-Style:
-
-Luxury automotive commercial.
-
-
-Scenes:
-
-1.
-Before installation.
-
-
-2.
-Installation process.
-
-
-3.
-Final upgraded BMW interior.
-
-
-Camera:
-
-Macro lens.
-
-Smooth movement.
-
-Cinematic lighting.
-
-4K realistic.
-
-
+Do not add product facts, audiences, scenarios, performance claims, installation difficulty, or marketing claims.
 """
+    return {"strategy": strategy, "storyboard": storyboard_text, "ai_prompt": prompt}
 
 
-
-     return video
-
-
-
+def generate_video(product, evidence=None):
+    return render_video_plan(build_video_plan(product, evidence))
 
 
 def main():
-
-
-    print("=" * 60)
-
-    print(
-         "Video Agent V1.0"
-    )
-
-    print("=" * 60)
-
-
-
-    product_name = get_product()
-
-
-    if not check_image_quality(
-         product_name
-    ):
-
-        print(
-             "Video generation stopped."
-        )
-
-        return
-
-
-
-    product = load_spec()
-
-
-    customer_profile = load_product_file(
-         "strategy/customer_profile.md"
-    )
-
-
-    differentiation = load_product_file(
-         "strategy/differentiation.md"
-    )
-
-
-    hooks = load_product_file(
-         "tiktok/hooks.md"
-    )
-
-
-
-    video = generate_video(
-         product,
-         customer_profile,
-         differentiation,
-         hooks
-    )
-
-
-
-    save_output(
-         f"products/{product_name}/output/video/video_strategy.md",
-         video["strategy"]
-    )
-
-
-    save_output(
-         f"products/{product_name}/output/video/storyboard.md",
-         video["storyboard"]
-    )
-
-
-    save_output(
-         f"products/{product_name}/output/video/ai_video_prompt.md",
-         video["ai_prompt"]
-    )
-
-
-    print(
-         "\n✅ Video assets generated"
-    )
-
-
+    product = get_product()
+    video = generate_video(product)
+    save_output(f"products/{product}/output/video/video_strategy.md", video["strategy"])
+    save_output(f"products/{product}/output/video/storyboard.md", video["storyboard"])
+    save_output(f"products/{product}/output/video/ai_video_prompt.md", video["ai_prompt"])
+    print("Evidence-based video plan generated; manual review required")
 
 
 if __name__ == "__main__":
-     import sys
-     if len(sys.argv) > 1:
-         set_product(sys.argv[1])
-     main()
+    import sys
+    if len(sys.argv) > 1:
+        set_product(sys.argv[1])
+    main()
