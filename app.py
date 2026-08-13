@@ -129,10 +129,20 @@ def first_text(paths, default="No data yet."):
     return default
 
 
+def is_dashboard_product_name(name):
+    """Return whether a directory name is eligible for Dashboard selection."""
+    value = str(name or "").strip()
+    return bool(value and value not in {".", ".."} and not value.startswith("-"))
+
+
 def get_products():
     if not PRODUCT_ROOT.exists():
         return []
-    return sorted(path.name for path in PRODUCT_ROOT.iterdir() if path.is_dir())
+    return sorted(
+        path.name
+        for path in PRODUCT_ROOT.iterdir()
+        if path.is_dir() and is_dashboard_product_name(path.name)
+    )
 
 
 def normalize_task(task):
@@ -2917,16 +2927,31 @@ st.sidebar.divider()
 st.sidebar.subheader("Current product")
 products = get_products()
 if not products:
-    st.sidebar.info("Create the first product in the Product workspace.")
+    st.session_state.pop("current_product", None)
+    st.session_state.pop("selected_product", None)
+    st.sidebar.info("No product selected")
     st.title("AI Product Studio")
-    st.info("Go to Product and upload a product image to begin.")
-    if workspace != "Product":
+    if workspace == "Home":
+        st.subheader("Create your first product")
+        st.info("No product selected. Go to Product and upload a product image to begin.")
         st.button(
             "Go to Product",
             type="primary",
             on_click=_set_workspace,
             args=("Product",),
             icon=":material/add_box:",
+        )
+    elif workspace == "Product":
+        st.info("No product selected. Use the New product form in the sidebar to begin.")
+    else:
+        st.info("No product selected. Create or select a product first.")
+        st.button(
+            "Go to Product",
+            type="primary",
+            on_click=_set_workspace,
+            args=("Product",),
+            icon=":material/add_box:",
+            key=f"no_product_{workspace}",
         )
     st.stop()
 
