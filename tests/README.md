@@ -1,38 +1,22 @@
-# Tests
+# Canonical regression suite
 
-项目测试 — 单元测试、集成测试、生成质量评估。
+仓库内 pytest 测试描述当前已验收的 canonical behavior。测试默认断开外部
+网络、清除真实 Provider 凭证并强制 Mock Provider，因此不会调用 Gemini、
+OpenAI、Replicate、SerpAPI 或 Cloudinary。
 
-## 测试分类
-
-| 目录 / 文件 | 用途 |
-|-------------|------|
-| `test_research/` | 产品识别、参数提取、竞品分析 |
-| `test_copywriting/` | 文案生成（标题、卖点、详情） |
-| `test_image/` | 主图、详情页模块生成 |
-| `test_video/` | 10 秒视频生成 |
-| `test_pipeline/` | 端到端工作流 |
-| `fixtures/` | 测试用产品图片、参数样本 |
-
-## 评估标准（MVP）
-
-| 指标 | 目标 |
-|------|------|
-| 主图直接可用率 | ≥ 80% |
-| 文案直接可用率 | ≥ 70% |
-| 视频直接可用率 | ≥ 60% |
-| 单次生成时间 | ≤ 5 分钟 |
-
-## 运行方式
+运行：
 
 ```bash
-# 待配置测试框架后启用
-# pytest tests/
+python3 -m pip install -r requirements-dev.txt
+python3 -m pytest
 ```
 
-## 测试样本
+会写 runtime 的测试只使用 `__canonical_test_` 前缀产品，并在 teardown 清理。
+session guard 会校验所有 tracked `products/` 文件在测试前后哈希不变。
 
-在 `fixtures/` 中放置：
+覆盖范围包括 Product Context、Research/Content/Media neutralization、Modern
+Design/Delivery/Export/Listing、Optional Video、Dashboard、repo-root path/startup
+和 error sanitization。
 
-- 示例产品图片（JPG/PNG）
-- 示例产品参数（JSON）
-- 预期输出参考
+`agents/test_registry_agents.py` 是历史手工 registry runner，不属于 canonical
+pytest suite，可能执行 Agent/Provider；不要在日常或 CI 回归中运行它。
