@@ -9,7 +9,7 @@ from pathlib import Path
 import streamlit as st
 
 from agents.error_utils import safe_error_message, sanitize_text
-from agents.design_template_agent import learn_template, load_template_records
+from agents.design_template_agent import learn_template, load_design_memory, load_template_records
 from agents.design_generation_plan_agent import build_design_foundation
 from agents.design_image_execution_agent import (
     execute_selected_tasks,
@@ -504,7 +504,7 @@ def derive_product_lifecycle(product):
         approval = get_approval_state(product, "1688")
     except (OSError, ValueError, json.JSONDecodeError):
         approval = {"status": "pending", "stale": False, "draft_stale": False}
-    design_memory = load_json(DESIGN_ROOT / "memory" / "design_memory.json")
+    design_memory = load_design_memory()
     indexed_templates = any(
         item.get("profile_path") and Path(item["profile_path"]).is_file()
         for item in design_memory.get("templates", [])

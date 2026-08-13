@@ -69,8 +69,11 @@ products/*/references/*_status.json
 designs/templates/template_*/
 !designs/templates/.gitkeep
 
-# Design feedback/preferences are tracked empty scaffolds today. Their runtime
-# separation requires a future path migration; see the B-4 migration inventory.
+# Tracked Design Memory examples seed local runtime files lazily.
+designs/memory/design_memory.json
+designs/memory/design_feedback.json
+designs/memory/design_preferences.json
+!designs/memory/*.example.json
 
 # =========================
 # Logs

@@ -6,6 +6,7 @@ from pathlib import Path
 from .paths import DESIGN_ROOT, PRODUCT_ROOT
 from .product_context import get_product, set_product
 from .utils import parse_front_matter
+from .design_memory_store import load_memory
 
 
 SCHEMA_VERSION = "2.0"
@@ -225,9 +226,7 @@ def _tokens_for_evidence(value):
 
 def _preference_context(preferences=None):
     if preferences is None:
-        if not PREFERENCES_PATH.exists():
-            return None
-        preferences = _load_json(PREFERENCES_PATH)
+        preferences = load_memory("design_preferences")
     if preferences.get("schema_version") != SCHEMA_VERSION:
         raise ValueError("Unsupported Design Preferences schema_version")
     status = preferences.get("trend_status", "early_signal")

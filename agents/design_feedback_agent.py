@@ -5,6 +5,8 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+from .design_memory_store import load_memory, write_memory
+
 
 SCHEMA_VERSION = "2.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -108,9 +110,7 @@ def _trend(counter):
 
 
 def rebuild_preferences(feedback_memory=None, updated_at=None):
-    memory = feedback_memory or _load_json(
-        FEEDBACK_PATH, {"schema_version": SCHEMA_VERSION, "feedback": []}
-    )
+    memory = feedback_memory or load_memory("design_feedback")
     entries = [entry for entry in memory.get("feedback", []) if entry.get("user_rating") in {"keep", "reject"}]
     keep = [entry for entry in entries if entry["user_rating"] == "keep"]
     reject = [entry for entry in entries if entry["user_rating"] == "reject"]
@@ -140,7 +140,7 @@ def rebuild_preferences(feedback_memory=None, updated_at=None):
         },
         "avoid": {"user_tags": _trend(disliked) if stable else []},
     }
-    _write_json(PREFERENCES_PATH, result)
+    write_memory("design_preferences", result)
     return result
 
 
@@ -192,7 +192,7 @@ def record_feedback(
     feedback_id = "feedback_" + hashlib.sha256(
         f"{product}:{relative_image}".encode("utf-8")
     ).hexdigest()
-    memory = _load_json(FEEDBACK_PATH, {"schema_version": SCHEMA_VERSION, "feedback": []})
+    memory = load_memory("design_feedback")
     existing = next(
         (entry for entry in memory.get("feedback", []) if entry.get("feedback_id") == feedback_id),
         None,
@@ -239,7 +239,7 @@ def record_feedback(
 
     # Prepare and atomically replace each file. Existing files remain valid if a later
     # write fails; every individual JSON file is never partially written.
-    _write_json(FEEDBACK_PATH, updated_memory)
+    write_memory("design_feedback", updated_memory)
     preferences = rebuild_preferences(updated_memory, updated_at=now)
     metadata["user_rating"] = rating
     metadata["rated_at"] = now
@@ -248,11 +248,11 @@ def record_feedback(
 
 
 def load_feedback_memory():
-    return _load_json(FEEDBACK_PATH, {"schema_version": SCHEMA_VERSION, "feedback": []})
+    return load_memory("design_feedback")
 
 
 def load_preferences():
-    return _load_json(PREFERENCES_PATH, {})
+    return load_memory("design_preferences")
 
 
 def main():

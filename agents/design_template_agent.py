@@ -7,6 +7,7 @@ from pathlib import Path
 from .paths import DESIGN_ROOT
 from .vision_provider.gemini_vision import analyze_with_prompt
 from .error_utils import safe_stored_error
+from .design_memory_store import load_memory, write_memory
 
 
 SCHEMA_VERSION = "2.0"
@@ -198,12 +199,7 @@ def normalize_design_profile(raw_profile, template_id, source_path, template_nam
 
 def load_design_memory():
     ensure_design_directories()
-    if not MEMORY_PATH.exists():
-        return {"schema_version": SCHEMA_VERSION, "templates": []}
-    try:
-        memory = json.loads(MEMORY_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"schema_version": SCHEMA_VERSION, "templates": []}
+    memory = load_memory("design_memory")
     if not isinstance(memory.get("templates"), list):
         memory["templates"] = []
     memory["schema_version"] = SCHEMA_VERSION
@@ -231,10 +227,7 @@ def update_design_memory(profile):
     ]
     entries.append(entry)
     memory["templates"] = sorted(entries, key=lambda item: item["template_id"])
-    MEMORY_PATH.write_text(
-        json.dumps(memory, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_memory("design_memory", memory)
     return entry
 
 

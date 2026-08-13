@@ -57,12 +57,17 @@ def test_brief_and_adaptive_plan_are_evidence_based(product_factory, template_fa
     _write_json(template_root / "analysis" / "design_profile.json", {"schema_version": "2.0", "template_id": template_id, "template_identity": {"name": "Fixture Template"}, "layout": {"canvas_ratio": "1:1"}, "color_system": {}, "typography": {}, "product_rendering": {}, "reusable_rules": ["clean spacing"], "avoid_rules": []})
     brief = build_design_brief(product, template_id, "template_inspired", preferences={"schema_version": "2.0", "trend_status": "early_signal", "sample_size": 0, "minimum_samples": 3, "preferred": {"user_tags": [], "design_modes": [], "templates": [], "image_types": []}, "avoid": {"user_tags": []}})
     plan = build_generation_plan(brief)
+    runtime_brief = build_design_brief(product, template_id, "template_inspired")
+    runtime_plan = build_generation_plan(runtime_brief)
     types = [task["image_type"] for task in plan["tasks"]]
     assert types[:2] == ["hero", "feature"]
     assert "installation" not in types and "comparison" not in types
     assert all(task["operation"] == "edit" for task in plan["tasks"])
     assert all(task["product_fidelity"] == brief["product_fidelity"] for task in plan["tasks"])
     assert all(all(point["source"] == "product_profile.features" for point in task["selling_points"]) for task in plan["tasks"])
+    for field in ("tasks", "image_set_strategy", "design_mode", "mode_policy"):
+        assert runtime_plan[field] == plan[field]
+    assert "preference_context" not in runtime_plan
 
 
 def test_shortlist_guard_states_selection_and_stale(product_factory):

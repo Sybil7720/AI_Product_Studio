@@ -16,7 +16,8 @@ session guard 会校验所有 tracked `products/` 文件在测试前后哈希不
 
 覆盖范围包括 Product Context、Research/Content/Media neutralization、Modern
 Design/Delivery/Export/Listing、Optional Video、Dashboard、repo-root path/startup
-和 error sanitization。
+和 error sanitization。Design Memory migration 回归还会验证 missing-file lazy
+initialization、existing-runtime preservation、atomic failure 与 runtime ignore。
 
 `agents/test_registry_agents.py` 是历史手工 registry runner，不属于 canonical
 pytest suite，可能执行 Agent/Provider；不要在日常或 CI 回归中运行它。

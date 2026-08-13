@@ -12,7 +12,9 @@ def _snapshot():
 def test_workspaces_progressive_disclosure_and_no_writes(product_factory):
     product, _ = product_factory("dashboard")
     before = _snapshot()
-    app = AppTest.from_file(str(REPOSITORY_ROOT / "app.py"), default_timeout=30).run()
+    app = AppTest.from_file(str(REPOSITORY_ROOT / "app.py"), default_timeout=30)
+    app.session_state["current_product"] = product
+    app = app.run()
     assert not app.exception
     workspace = app.segmented_control(key="workspace")
     assert list(workspace.options) == ["Home", "Product", "References", "Design", "Publish"]
@@ -29,8 +31,11 @@ def test_workspaces_progressive_disclosure_and_no_writes(product_factory):
     assert [tab.label for tab in app.tabs] == ["Assets", "Export", "Listing"]
     assert _snapshot() == before
 
-def test_developer_mode_zero_key_startup():
-    app = AppTest.from_file(str(REPOSITORY_ROOT / "app.py"), default_timeout=30).run()
+def test_developer_mode_zero_key_startup(product_factory):
+    product, _ = product_factory("developer")
+    app = AppTest.from_file(str(REPOSITORY_ROOT / "app.py"), default_timeout=30)
+    app.session_state["current_product"] = product
+    app = app.run()
     assert not app.exception
     app.toggle(key="developer_mode").set_value(True).run()
     assert not app.exception
