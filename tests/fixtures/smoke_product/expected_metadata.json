@@ -1,0 +1,6 @@
+{
+  "schema_version": "2.0",
+  "expected_design_types": ["hero", "feature", "material", "lifestyle"],
+  "required_export_image": "hero",
+  "listing_platform": "1688"
+}

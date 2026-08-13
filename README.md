@@ -1,93 +1,91 @@
 # AI Product Studio
 
-AI 电商产品内容生成系统 — 上传产品素材，一键生成 1688 主图、详情页、展示视频和中文文案。
+AI Product Studio 是一个以证据为边界的电商产品工作台：从产品资料出发，完成
+Research、Reference Intelligence、Design、Validation、Delivery 与 Publish 准备。
+Dashboard 是日常入口，Mock Provider 是默认的安全开发模式。
 
-## 项目简介
+## Requirements
 
-帮助电商卖家从产品图片和参数，自动完成识别、竞品分析、卖点提炼，并生成可直接上架的电商内容。
+- Python 3.10+
+- Pillow 是核心依赖，不作为可选功能降级
 
-**MVP 目标：** 1688 平台 · 中文 · 主图 + 详情页 + 10 秒视频
-
-## 输入 / 输出
-
-| 输入 | 输出（MVP） |
-|------|-------------|
-| 产品图片 | 1688 主图 |
-| 产品参数 | 1688 详情页（10 模块） |
-| 产品名称 | 10 秒产品展示视频 |
-| | 中文文案 |
-
-## 工作流程
-
-```
-上传产品 → AI 识别 → 提取参数 → 分析竞品 → 总结卖点
-    → 生成文案 → 生成图片 → 生成视频 → 导出
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
 ```
 
-## 详情页模块（1688）
+开发与测试额外安装：
 
-| # | 模块 |
-|---|------|
-| ① | Banner / 产品主图 |
-| ② | 产品展示 |
-| ③ | 尺寸 |
-| ④ | 参数 |
-| ⑤ | 重量 |
-| ⑥ | 材料 |
-| ⑦ | 使用步骤 |
-| ⑧ | 使用场景（含 Before/After，无可对比场景则跳过） |
-| ⑨ | 包装 |
-| ⑩ | 注意事项 |
-
-## 未来平台
-
-Amazon · Alibaba · Shopify · eBay · TikTok Shop
-
-## 项目结构
-
-```
-AI_Product_Studio/
-├── config/                # 配置文件
-├── docs/
-│   ├── PRD_v1.md
-│   ├── roadmap.md
-│   └── changelog.md
-├── references/
-│   ├── amazon/
-│   ├── 1688/
-│   ├── alibaba/
-│   ├── ebay/
-│   └── google/
-├── templates/
-│   ├── 1688/
-│   ├── amazon/
-│   ├── alibaba/
-│   └── video/
-├── prompts/
-│   ├── image/
-│   ├── video/
-│   ├── research/
-│   ├── translation/
-│   └── copywriting/
-├── tests/                 # 测试
-├── src/                   # 应用代码（待开发）
-└── README.md
+```bash
+pip install -r requirements-dev.txt
 ```
 
-## 文档
+## Environment
 
-- [PRD v1 — 产品需求文档](docs/PRD_v1.md)
-- [Roadmap — 产品路线图](docs/roadmap.md)
-- [Changelog — 变更日志](docs/changelog.md)
+可选创建本地配置：
 
-## 状态
+```bash
+cp .env.example .env
+```
 
-| 阶段 | 状态 |
-|------|------|
-| PRD | ✅ 进行中 |
-| 架构设计 | ⬜ 待开始 |
-| MVP 开发 | ⬜ 待开始 |
+`.env` 和 API Key 不是 Mock workflow 或 Dashboard 启动的硬要求。缺少凭证时，
+OpenAI、Gemini、SerpAPI、Cloudinary 与 Replicate 只影响对应的可选功能，不阻止
+主 Dashboard。不要提交 `.env` 或任何真实凭证。
 
-## License
+## Start
 
-TBD
+```bash
+streamlit run app.py
+```
+
+路径由源码位置解析，因此也支持从非 repo-root CWD 启动 `app.py`。
+
+Dashboard 包含五个 Workspace：
+
+- Home
+- Product
+- References
+- Design
+- Publish
+
+当前 canonical 主链：
+
+```text
+Product → Research → References → Design → Validate → Deliver → Publish
+```
+
+Modern Design 是 canonical image workflow；Modern Listing 是 canonical listing
+workflow。Full Production 属于 Optional / Advanced，当前 active chain 为 24 个
+Agent，不会自动执行 Legacy Image/Video generation。Modern Optional Video 必须由
+用户显式确认后运行。
+
+## Providers
+
+| 能力 | 默认状态 | 可选真实 Provider |
+|---|---|---|
+| Research / development | Mock | feature-specific configuration |
+| Listing Rewrite | Mock | OpenAI |
+| Vision / Design Image | Mock | Gemini |
+| Reference Search | Mock | SerpAPI |
+| Lens image hosting | Mock | Cloudinary |
+| Optional Video | Mock + explicit confirmation | Replicate |
+
+Real Replicate Video validation 仍为 **BLOCKED / PENDING**：generation request 的
+bounded timeout 尚无法证明。不要把当前 adapter 状态理解为已可安全执行真实视频。
+
+Legacy components 因兼容与历史原因仍保留在仓库，但不属于 canonical
+Product → Publish 路径。
+
+## Tests
+
+```bash
+python3 -m pytest
+```
+
+Canonical suite 不依赖 `/private/tmp` 历史脚本，默认零 API，覆盖 Product Context、
+Research/Content/Media neutrality、Design workflow、Delivery/Export、Listing、
+Optional Video、Dashboard、paths/startup、Design Memory migration 与 error safety。
+
+更多状态与边界见 [V2.2 Release Readiness](docs/V2.2_RELEASE_READINESS.md)。

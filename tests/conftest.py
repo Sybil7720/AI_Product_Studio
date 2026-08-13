@@ -42,7 +42,9 @@ def zero_api_environment(monkeypatch):
         "SERPAPI_API_KEY", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY",
         "CLOUDINARY_API_SECRET",
     ):
-        monkeypatch.delenv(key, raising=False)
+        # Empty values prevent a user's local .env from being loaded over the
+        # zero-key canonical test environment (python-dotenv does not override).
+        monkeypatch.setenv(key, "")
     for key, value in {
         "VISION_PROVIDER": "mock", "SEARCH_PROVIDER": "mock",
         "IMAGE_PROVIDER": "mock", "VIDEO_PROVIDER": "mock",

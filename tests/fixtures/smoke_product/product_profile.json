@@ -1,0 +1,16 @@
+{
+  "schema_version": "2.0",
+  "product": "__PRODUCT__",
+  "source_image": "__SOURCE_IMAGE__",
+  "product_identity": {
+    "name_cn": "便携清洁器",
+    "name_en": "Portable Cleaner",
+    "name_jp": "ポータブルクリーナー"
+  },
+  "category": "portable cleaner",
+  "materials": ["ABS"],
+  "features": ["cordless", "USB charging", "multiple cleaning nozzles"],
+  "compatibility": [],
+  "installation": [],
+  "package_contents": []
+}
