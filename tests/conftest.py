@@ -14,13 +14,13 @@ from agents.paths import DESIGN_ROOT, PRODUCT_ROOT, REPOSITORY_ROOT
 TEST_PREFIX = "__canonical_test_"
 
 
-def _tracked_product_hashes():
+def _tracked_file_hashes():
     result = subprocess.run(
-        ["git", "ls-files", "products"], cwd=REPOSITORY_ROOT,
+        ["git", "ls-files", "-z"], cwd=REPOSITORY_ROOT,
         text=True, capture_output=True, check=True,
     )
     hashes = {}
-    for relative in result.stdout.splitlines():
+    for relative in filter(None, result.stdout.split("\0")):
         path = REPOSITORY_ROOT / relative
         if path.is_file():
             hashes[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -28,11 +28,11 @@ def _tracked_product_hashes():
 
 
 @pytest.fixture(scope="session", autouse=True)
-def protect_tracked_products():
-    before = _tracked_product_hashes()
+def protect_tracked_files():
+    before = _tracked_file_hashes()
     yield
-    after = _tracked_product_hashes()
-    assert after == before, "canonical tests modified tracked product data"
+    after = _tracked_file_hashes()
+    assert after == before, "canonical tests modified tracked repository data"
 
 
 @pytest.fixture(autouse=True)
