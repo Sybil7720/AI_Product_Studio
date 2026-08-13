@@ -84,6 +84,7 @@ designs/memory/design_preferences.json
 # Temporary files
 # =========================
 *.tmp
+*.save
 *.bak
 *.backup
 *.orig
