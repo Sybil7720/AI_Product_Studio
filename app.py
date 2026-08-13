@@ -97,6 +97,9 @@ UI_STATUS_COLORS = {
     "Blocked": "yellow",
     "Failed": "red",
 }
+TEMPLATE_STATUS_NAMES = {
+    "success", "failed", "error", "pending", "running", "completed", "unknown",
+}
 
 
 def ui_error(prefix, error):
@@ -870,16 +873,84 @@ def show_production_results(base):
         st.metric("Export", "Ready" if export_exists else "Not generated", border=True)
 
 
+def safe_template_label(record):
+    """Return a deterministic presentation label without changing template data."""
+    profile = record.get("profile", {}) if isinstance(record, dict) else {}
+    identity = profile.get("template_identity", {}) if isinstance(profile, dict) else {}
+    memory = record.get("memory", {}) if isinstance(record, dict) else {}
+    candidates = (
+        identity.get("name"),
+        memory.get("template_name") if isinstance(memory, dict) else None,
+        Path(record["source_path"]).stem if record.get("source_path") else None,
+    )
+    for candidate in candidates:
+        value = str(candidate or "").strip()
+        if value and value.casefold() not in TEMPLATE_STATUS_NAMES:
+            return value
+    template_id = str(record.get("template_id") or "template").strip()
+    suffix = template_id.removeprefix("template_")[:12]
+    return f"Template {suffix}" if suffix else "Template"
+
+
+def template_analysis_status(record):
+    """Present analysis state separately from template identity."""
+    profile = record.get("profile", {}) if isinstance(record, dict) else {}
+    error = record.get("error", {}) if isinstance(record, dict) else {}
+    if error and not profile:
+        return "Failed"
+    if error:
+        return "Ready with warning"
+    raw = str(profile.get("status") or "").strip().casefold() if profile else ""
+    if raw in {"failed", "error"}:
+        return "Failed"
+    if raw in {"pending", "running"}:
+        return raw.title()
+    return "Ready" if profile else "Not analyzed"
+
+
+def resolve_template_preview(record):
+    """Prefer an existing preview, then the existing original source."""
+    template_id = str(record.get("template_id") or "")
+    preview_dir = DESIGN_ROOT / "templates" / template_id / "preview"
+    previews = sorted(
+        path for path in preview_dir.glob("preview.*")
+        if path.is_file() and path.suffix.casefold() in {".jpg", ".jpeg", ".png", ".webp"}
+    )
+    if previews:
+        return previews[0]
+    source = Path(record.get("source_path") or "")
+    return source if record.get("source_path") and source.is_file() else None
+
+
+def template_display_labels(records):
+    """Disambiguate duplicate visible names with a stable template-ID suffix."""
+    base = {record["template_id"]: safe_template_label(record) for record in records}
+    counts = {}
+    for label in base.values():
+        counts[label.casefold()] = counts.get(label.casefold(), 0) + 1
+    return {
+        template_id: (
+            f"{label} · {template_id.removeprefix('template_')[:8]}"
+            if counts[label.casefold()] > 1 else label
+        )
+        for template_id, label in base.items()
+    }
+
+
 def show_design_template(record):
     profile = record.get("profile", {})
     error = record.get("error", {})
-    source_path = record.get("source_path")
+    preview_path = resolve_template_preview(record)
 
     with st.container(border=True):
         image_column, details_column = st.columns([1, 2], vertical_alignment="top")
         with image_column:
-            if source_path and Path(source_path).exists():
-                st.image(source_path, width="stretch")
+            with st.container(border=True):
+                if preview_path:
+                    st.image(preview_path, width="stretch")
+                    st.caption("Template preview")
+                else:
+                    st.info("Preview unavailable")
             st.caption(record.get("template_id", "-"))
         with details_column:
             if error and not profile:
@@ -893,9 +964,10 @@ def show_design_template(record):
 
             identity = profile.get("template_identity", {})
             colors = profile.get("color_system", {})
-            st.subheader(identity.get("name") or "Untitled template")
+            st.subheader(safe_template_label(record))
+            st.write("**Analysis status:**", template_analysis_status(record))
             tags = identity.get("style_tags", [])
-            st.write("**Style tags:**", ", ".join(tags) if tags else "unknown")
+            st.write("**Style tags:**", ", ".join(tags) if tags else "Not provided")
             palette = colors.get("palette", [])
             st.write("**Color palette:**", ", ".join(map(str, palette)) if palette else "unknown")
             st.write("**Layout:**", profile.get("layout", {}).get("summary", "unknown"))
@@ -2361,23 +2433,32 @@ def _design_template_step(records):
     valid_records = [record for record in records if record.get("profile")]
     if valid_records:
         record_by_id = {record["template_id"]: record for record in valid_records}
+        display_labels = template_display_labels(valid_records)
         template_ids = list(record_by_id)
         selected = st.session_state.get("design_selected_template")
         if selected not in template_ids:
             selected = template_ids[0]
         selected = st.selectbox(
             "Design Template", template_ids, index=template_ids.index(selected),
-            format_func=lambda value: record_by_id[value].get("profile", {}).get("template_identity", {}).get("name", value),
+            format_func=lambda value: display_labels[value],
             key="design_template_step_select",
         )
         st.session_state["design_selected_template"] = selected
         record = record_by_id[selected]
-        if record.get("source_path") and Path(record["source_path"]).is_file():
-            st.image(record["source_path"], width=360)
+        preview = resolve_template_preview(record)
+        with st.container(border=True):
+            if preview:
+                st.image(preview, width=360)
+                st.caption("Template preview")
+            else:
+                st.info("Preview unavailable")
         profile = record.get("profile", {})
+        identity = profile.get("template_identity", {})
+        st.write("**Template name:**", safe_template_label(record))
+        st.write("**Analysis status:**", template_analysis_status(record))
         st.caption(
-            f"Style: {', '.join(profile.get('style_tags', [])) or 'unknown'} · "
-            f"Layout: {profile.get('layout', {}).get('summary', 'unknown')}"
+            f"Style: {', '.join(identity.get('style_tags', [])) or 'Not provided'} · "
+            f"Layout: {profile.get('layout', {}).get('summary') or 'Not provided'}"
         )
         st.button(
             "Continue to Plan", type="primary", on_click=_set_design_step,

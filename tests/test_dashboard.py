@@ -200,3 +200,84 @@ def test_reference_request_preview_disclosure(product_factory):
     assert {"Operation", "Provider", "Request budget"}.issubset(metric_labels)
     assert any(item.label == "Advanced request details" for item in app.expander)
     assert all(item.label not in {"Model", "Maximum network requests", "Auto Apply", "Auto Approve"} for item in app.metric)
+
+
+def test_template_presentation_helpers_are_safe(monkeypatch, tmp_path):
+    import app as dashboard
+
+    valid = {
+        "template_id": "template_valid123456789",
+        "source_path": str(tmp_path / "clean_source.png"),
+        "profile": {"template_identity": {"name": "Clean Minimal Product", "style_tags": ["minimal"]}},
+        "memory": {}, "error": {},
+    }
+    status_name = {
+        "template_id": "template_status123456789",
+        "source_path": str(tmp_path / "source_name.png"),
+        "profile": {"template_identity": {"name": "success", "style_tags": ["clean"]}},
+        "memory": {"template_name": "Memory Template"}, "error": {},
+    }
+    source_fallback = {
+        "template_id": "template_source123456789",
+        "source_path": str(tmp_path / "Source Filename.webp"),
+        "profile": {"template_identity": {"name": "unknown"}},
+        "memory": {}, "error": {},
+    }
+    id_fallback = {
+        "template_id": "template_abcdef1234567890", "source_path": None,
+        "profile": {"template_identity": {"name": "pending"}},
+        "memory": {}, "error": {},
+    }
+
+    assert dashboard.safe_template_label(valid) == "Clean Minimal Product"
+    assert dashboard.safe_template_label(status_name) == "Memory Template"
+    assert dashboard.safe_template_label(source_fallback) == "Source Filename"
+    assert dashboard.safe_template_label(id_fallback) == "Template abcdef123456"
+    assert dashboard.template_analysis_status(valid) == "Ready"
+    assert dashboard.template_analysis_status({**valid, "error": {"error": "fixture"}}) == "Ready with warning"
+    assert dashboard.template_analysis_status({**valid, "profile": {}, "error": {"error": "fixture"}}) == "Failed"
+
+    duplicate = {**valid, "template_id": "template_other123456789"}
+    labels = dashboard.template_display_labels([valid, duplicate])
+    assert labels[valid["template_id"]] == "Clean Minimal Product · valid123"
+    assert labels[duplicate["template_id"]] == "Clean Minimal Product · other123"
+
+
+def test_template_preview_resolution_and_design_card(product_factory, template_factory):
+    import app as dashboard
+
+    product, _ = product_factory("template_card")
+    template_id, root = template_factory()
+    source = root / "originals" / "source.png"
+    preview = root / "preview" / "preview.png"
+    source.parent.mkdir(parents=True)
+    preview.parent.mkdir(parents=True)
+    Image.new("RGB", (16, 16), "white").save(source)
+    Image.new("RGB", (16, 16), "gray").save(preview)
+    profile = {
+        "schema_version": "2.0", "template_id": template_id,
+        "template_identity": {"name": "success", "style_tags": ["minimal", "clean"]},
+        "layout": {"summary": "centered hero"},
+    }
+    _write_json(root / "analysis" / "design_profile.json", profile)
+    record = {"template_id": template_id, "source_path": str(source), "profile": profile, "memory": {}, "error": {}}
+    assert dashboard.resolve_template_preview(record) == preview
+    preview.unlink()
+    assert dashboard.resolve_template_preview(record) == source
+    source.unlink()
+    assert dashboard.resolve_template_preview(record) is None
+
+    # Recreate the source so the Design Template card can render its safe fallback.
+    Image.new("RGB", (16, 16), "white").save(source)
+    app = AppTest.from_file(str(REPOSITORY_ROOT / "app.py"), default_timeout=30)
+    app.session_state["current_product"] = product
+    app.session_state["workspace"] = "Design"
+    app.session_state["design_step"] = "1 Template"
+    app.session_state["design_selected_template"] = template_id
+    app = app.run()
+    assert not app.exception
+    assert list(app.segmented_control(key="design_step").options) == ["1 Template", "2 Plan", "3 Generate", "4 Review", "5 Finalize"]
+    assert app.selectbox(key="design_template_step_select").value == template_id
+    assert any("Template name:" in item.value and "success" not in item.value for item in app.markdown)
+    assert any("Analysis status:" in item.value for item in app.markdown)
+    assert any("minimal, clean" in item.value for item in app.caption)
