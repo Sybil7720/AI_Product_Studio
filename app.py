@@ -595,18 +595,22 @@ def render_request_preview(
 ):
     with st.container(border=True):
         st.markdown("**Request preview**")
-        rows = (
-            ("Provider", provider), ("Model", model), ("Operation", operation),
-            ("Application requests", application_requests),
-            ("Maximum network requests", maximum_network_requests),
-            ("Image requests", image_requests), ("Retry policy", retry_policy),
-            ("Auto Apply", "Yes" if auto_apply else "No"),
-            ("Auto Approve", "Yes" if auto_approve else "No"),
-        )
-        st.dataframe(
-            [{"Field": key, "Value": str(value)} for key, value in rows],
-            hide_index=True,
-        )
+        with st.container(horizontal=True):
+            st.metric("Operation", operation, border=True)
+            st.metric("Provider", provider, border=True)
+            st.metric("Request budget", application_requests, border=True)
+        with st.expander("Advanced request details"):
+            rows = (
+                ("Model", model),
+                ("Maximum network requests", maximum_network_requests),
+                ("Image requests", image_requests), ("Retry policy", retry_policy),
+                ("Auto Apply", "Yes" if auto_apply else "No"),
+                ("Auto Approve", "Yes" if auto_approve else "No"),
+            )
+            st.dataframe(
+                [{"Field": key, "Value": str(value)} for key, value in rows],
+                hide_index=True,
+            )
 
 
 def render_actionable_error(
@@ -633,12 +637,18 @@ def _set_workspace(workspace):
     st.session_state["workspace"] = workspace
 
 
+def _set_design_step(step):
+    st.session_state["workspace"] = "Design"
+    st.session_state["design_step"] = step
+
+
 def render_home(product):
     st.title("Product command center")
     state = derive_product_lifecycle(product)
     profile = state.get("profile", {})
     identity = profile.get("product_identity", {})
     base = PRODUCT_ROOT / product
+    facts = state["facts"]
     with st.container(border=True):
         image_column, detail_column = st.columns([1, 3], vertical_alignment="center")
         with image_column:
@@ -649,6 +659,23 @@ def render_home(product):
             st.subheader(identity.get("name_en") or identity.get("name_cn") or product)
             st.write(identity.get("name_cn") or "Product identity pending Research")
             st.caption(profile.get("category") or "Category pending Research")
+
+    if not facts.get("source_image"):
+        st.warning("Product setup is incomplete. Add a readable source image before Research.")
+        st.button(
+            "Complete Setup", type="primary", on_click=_set_workspace,
+            args=("Product",), key=f"home_setup_{product}",
+        )
+        return
+
+    if not facts.get("profile_ready") and not facts.get("running_task"):
+        st.success("Setup ready")
+        st.info("Research has not completed for this product.")
+        st.button(
+            "Run Research", type="primary", on_click=_set_workspace,
+            args=("Product",), key=f"home_research_{product}",
+        )
+        return
 
     st.subheader("Lifecycle")
     labels = (
@@ -708,11 +735,19 @@ def render_home(product):
             action["title"],
             severity="warning" if blocker["ui_status"] == "Warning" else "error",
         )
-    with st.container(horizontal=True):
-        st.metric("Generated candidates", len(list((base / "design" / "generated").glob("*_v*.png"))), border=True)
-        st.metric("Export", state.get("export_status", "not_built").upper(), border=True)
-        st.metric("Package", state.get("package_status", "not_built").upper(), border=True)
-        st.metric("Listing", state.get("listing_validation", {}).get("status", "not_run").upper(), border=True)
+    downstream = []
+    if facts.get("has_candidates"):
+        downstream.append(("Generated candidates", len(list((base / "design" / "generated").glob("*_v*.png")))))
+    if facts.get("export_ready"):
+        downstream.append(("Export", state.get("export_status", "ready").upper()))
+    if facts.get("package_ready"):
+        downstream.append(("Package", state.get("package_status", "ready").upper()))
+    if facts.get("listing_draft_ready"):
+        downstream.append(("Listing", state.get("listing_validation", {}).get("status", "not_run").upper()))
+    if downstream:
+        with st.container(horizontal=True):
+            for label, value in downstream:
+                st.metric(label, value, border=True)
 
 
 def show_research_results(base, profile, decision):
@@ -2344,6 +2379,10 @@ def _design_template_step(records):
             f"Style: {', '.join(profile.get('style_tags', [])) or 'unknown'} · "
             f"Layout: {profile.get('layout', {}).get('summary', 'unknown')}"
         )
+        st.button(
+            "Continue to Plan", type="primary", on_click=_set_design_step,
+            args=("2 Plan",), key="design_template_continue",
+        )
         show_advanced_json("Advanced selected Design Profile", profile)
     else:
         st.warning("Analyze a Design Template before planning images.")
@@ -2415,6 +2454,10 @@ def _design_plan_step(product, records):
     if plan:
         st.success(f"Plan ready · {len(plan.get('tasks', []))} applicable image task(s)")
         show_generation_plan(plan, summary_only=True)
+        st.button(
+            "Generate Candidates", type="primary", on_click=_set_design_step,
+            args=("3 Generate",), key=f"design_plan_generate_{product}",
+        )
     if brief:
         show_advanced_json("Advanced Design Brief JSON", brief)
 
@@ -2572,6 +2615,8 @@ def render_design_studio(design_product):
         st.info("Create or select a product to begin.")
         return
     records = load_template_records()
+    state = derive_product_lifecycle(design_product)
+    facts = state["facts"]
     step = st.segmented_control(
         "Design workflow", DESIGN_STEPS,
         default=None if "design_step" in st.session_state else "1 Template",
@@ -2581,18 +2626,48 @@ def render_design_studio(design_product):
     if step == "1 Template":
         _design_template_step(records)
     elif step == "2 Plan":
-        _design_plan_step(design_product, records)
+        if not facts.get("usable_template"):
+            st.info("Analyze a Design Template before building a Plan.")
+            st.button("Go to Template", on_click=_set_design_step, args=("1 Template",))
+        else:
+            _design_plan_step(design_product, records)
     elif step == "3 Generate":
-        _design_generate_step(design_product, records)
+        if not facts.get("plan_ready"):
+            st.info("Build a Generation Plan before generating candidates.")
+            st.button("Go to Plan", on_click=_set_design_step, args=("2 Plan",))
+        else:
+            _design_generate_step(design_product, records)
+            if facts.get("has_candidates"):
+                st.button(
+                    "Go to Review", type="primary", on_click=_set_design_step,
+                    args=("4 Review",), key=f"design_generate_review_{design_product}",
+                )
     elif step == "4 Review":
-        st.subheader("Review generated candidates")
-        st.caption("Machine Guards inform the decision; only you can Keep or Reject a candidate.")
-        show_generated_design_images(design_product)
-        with st.expander("Design Feedback trends"):
-            show_design_feedback()
+        if not facts.get("has_candidates"):
+            st.info("Generate candidates before Review.")
+            st.button("Go to Generate", on_click=_set_design_step, args=("3 Generate",))
+        else:
+            st.subheader("Review generated candidates")
+            st.caption("Machine Guards inform the decision; only you can Keep or Reject a candidate.")
+            show_generated_design_images(design_product)
+            if facts.get("machine_ready"):
+                st.button(
+                    "Go to Finalize", type="primary", on_click=_set_design_step,
+                    args=("5 Finalize",), key=f"design_review_finalize_{design_product}",
+                )
+            with st.expander("Design Feedback trends"):
+                show_design_feedback()
     else:
-        show_final_image_set(design_product, allow_selection=True)
-    show_optional_video(design_product)
+        if not facts.get("machine_ready"):
+            st.info("Complete candidate Review and Guard validation before Finalize.")
+            st.button("Go to Review", on_click=_set_design_step, args=("4 Review",))
+        else:
+            show_final_image_set(design_product, allow_selection=True)
+    if list_eligible_tasks(design_product):
+        show_optional_video(design_product)
+    else:
+        with st.expander("Optional Video"):
+            st.caption("No evidence-backed video task is available. Optional Video is not required.")
 
 
 def show_reference_cards(references):
@@ -2671,6 +2746,21 @@ def render_references_workspace(product):
     st.title("🔎 References")
     st.caption("Product image search, Shopping discovery, and deterministic ranking")
 
+    if not profile:
+        st.info("Complete Product Research before building References.")
+        st.button(
+            "Go to Product", type="primary", on_click=_set_workspace,
+            args=("Product",), key=f"references_product_{product}",
+        )
+        return
+
+    state = derive_product_lifecycle(product)
+    facts = state["facts"]
+    if facts.get("running_task"):
+        st.subheader("Reference prerequisite in progress")
+        show_task_monitor(facts["running_task"])
+        return
+
     with st.container(border=True):
         st.subheader(identity.get("name_en") or product)
         st.write("**中文：**", identity.get("name_cn") or "-")
@@ -2711,6 +2801,15 @@ def render_references_workspace(product):
     selected_data = load_json(reference_dir / "selected_references.json")
     visual_data = load_json(reference_dir / "visual_analysis.json")
 
+    if provider_status.get("status") == "failed" and not references_data.get("references"):
+        render_actionable_error(
+            "Reference Library failed without usable new results.",
+            "Existing Product Profile and any prior successful Reference files remain on disk.",
+            "Retry Build Reference Library.",
+            details=provider_status.get("error", ""),
+        )
+        return
+
     if not queries_data:
         st.info("Build the Reference Library to create queries and ranked results.")
         return
@@ -2744,6 +2843,11 @@ def render_references_workspace(product):
                     st.warning(stage["error"])
         if provider_status.get("error"):
             st.warning(provider_status["error"])
+
+    library_ready = bool(references_data.get("references")) and bool(ranked_data)
+    if not library_ready:
+        st.warning("Reference search is incomplete. Retry the Reference Library build.")
+        return
 
     st.subheader("Reference Intelligence")
     render_request_preview(
@@ -2847,6 +2951,10 @@ def render_references_workspace(product):
                 show_intelligence_cards(selected_data.get(key, []), visual_by_id, key)
         show_advanced_json("Advanced visual_analysis.json", visual_data)
         show_advanced_json("Advanced selected_references.json", selected_data)
+        st.button(
+            "Go to Design", type="primary", on_click=_set_workspace,
+            args=("Design",), key=f"references_design_{product}",
+        )
 
 
 def _navigate_to_design_finalize():
@@ -2857,18 +2965,36 @@ def _navigate_to_design_finalize():
 def render_publish_workspace(product):
     st.title("Publish")
     st.caption("Canonical assets → platform package → deterministic Listing → human approval")
+    state = derive_product_lifecycle(product)
+    facts = state["facts"]
     assets_tab, export_tab, listing_tab = st.tabs(["Assets", "Export", "Listing"])
     with assets_tab:
         st.caption("Read-only delivery view. Final Selection is managed in Design → Finalize.")
-        st.button(
-            "Go to Design Finalize", key=f"go_design_finalize_{product}",
-            on_click=_navigate_to_design_finalize,
-        )
-        show_final_image_set(product, allow_selection=False)
+        if not facts.get("plan_ready"):
+            st.info("Build a Design Plan before preparing Publish assets.")
+            st.button(
+                "Go to Design Plan", key=f"go_design_plan_{product}",
+                on_click=_set_design_step, args=("2 Plan",),
+            )
+        elif not facts.get("delivery_ready"):
+            st.info("Complete the Final Image Set in Design before Export.")
+            st.button(
+                "Go to Design Finalize", key=f"go_design_finalize_{product}",
+                on_click=_navigate_to_design_finalize,
+            )
+            show_final_image_set(product, allow_selection=False)
+        else:
+            show_final_image_set(product, allow_selection=False)
     with export_tab:
-        show_export_center(product)
+        if not facts.get("delivery_ready"):
+            st.info("Export becomes available after Delivery is ready.")
+        else:
+            show_export_center(product)
     with listing_tab:
-        render_listing_studio(product)
+        if not facts.get("package_metadata_ready") and not facts.get("listing_draft_ready"):
+            st.info("Build the Export Package and Package Metadata before Listing.")
+        else:
+            render_listing_studio(product)
 
 
 def _most_recent_product(product_names):
@@ -3024,6 +3150,30 @@ with st.container(border=True):
             st.rerun()
 
 
+if research_running:
+    st.subheader("Research in progress")
+    show_task_monitor(research_running)
+    st.info("Research is running in the background. Duplicate Research actions are disabled.")
+    st.stop()
+
+latest_research = next(iter(get_tasks(product, "research")), {})
+if latest_research.get("status") == "failed" and not research_complete:
+    render_actionable_error(
+        "Research did not complete.",
+        "The product image and any previously successful artifacts remain on disk.",
+        "Retry Research when the issue is resolved.",
+        details=latest_research.get("error", ""),
+    )
+    st.stop()
+
+if not research_complete:
+    if profile:
+        st.info("Setup is ready. Run Research to create a current decision and downstream evidence.")
+    else:
+        st.info("Run Research to identify the product and create the Product Profile.")
+    st.stop()
+
+
 # Research decision card controls the production gate.
 with st.container(border=True):
     st.subheader("Research decision")
@@ -3052,20 +3202,25 @@ with st.container(border=True):
     elif not research_complete:
         st.info("Full Production becomes available after Research finishes.")
 
-    full_label = "Full Production running…" if full_running else "Run Full Production"
-    st.caption("Optional / Advanced production pipeline — not required for Design or Publish.")
-    if st.button(
-        full_label,
-        disabled=not bool(research_complete) or bool(full_running),
-        width="stretch",
-        key=f"full_{product}",
-    ):
-        task_id, started, error = start_pipeline_task(product, "full")
-        if error:
-            st.error(error)
-        if started:
-            st.session_state["active_task_id"] = task_id
-        st.rerun()
+    st.button(
+        "Go to References", type="primary", on_click=_set_workspace,
+        args=("References",), key=f"product_references_{product}",
+    )
+    with st.expander("Optional / Advanced — Full Production"):
+        full_label = "Full Production running…" if full_running else "Run Full Production"
+        st.caption("Not required for References, Design, or Publish.")
+        if st.button(
+            full_label,
+            disabled=bool(full_running),
+            width="stretch",
+            key=f"full_{product}",
+        ):
+            task_id, started, error = start_pipeline_task(product, "full")
+            if error:
+                st.error(error)
+            if started:
+                st.session_state["active_task_id"] = task_id
+            st.rerun()
 
 
 research_tab, production_tab, history_tab = st.tabs(
